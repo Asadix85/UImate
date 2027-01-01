@@ -4,7 +4,7 @@ Date: 2027-01-01
 
 ## Result
 
-The Phase 1 engineering baseline is implemented. The reproducible CI run at commit ae4eb2e5a2711ecd24b06049ae07b3a5efad66fa passed backend and frontend checks with committed lockfiles. A subsequent workflow-only change switched Rust advisory scanning to a prebuilt cargo-audit installer; the rerun for the current head is in progress.
+The Phase 1 engineering baseline is implemented. The Phase 1 branch head `bd8c6d2165f91903a2ae4b8dc16eeb7a1989c543` passed both CI and Security workflows. Backend/frontend checks, Gitleaks, pnpm audit, and Rust cargo-audit all completed successfully.
 
 ## Implemented
 
@@ -31,7 +31,7 @@ At the successful CI run:
 
 ## Not verified / explicitly deferred
 
-- Rust advisory audit is running on the latest workflow revision; do not claim it passed until its job completes successfully.
+- Rust cargo-audit passed on the Phase 1 branch head. Phase 2 has its own independent security workflow.
 - The local Compose service has not been manually started on a developer workstation.
 - No browser-based visual review or formal WCAG 2.2 AA audit has been performed.
 - No penetration test, load test, production deployment, live LMS test, or backup/restore drill was performed.
@@ -39,4 +39,4 @@ At the successful CI run:
 
 ## Phase 1 exit interpretation
 
-The reproducible engineering foundation is ready for Phase 2 identity work. Manual visual/accessibility review remains a release-quality task and is tracked separately; it is not evidence of WCAG conformance.
+The Phase 1 engineering foundation is complete and ready for Phase 2 identity work. Manual visual/accessibility review remains a release-quality task and is tracked separately; it is not evidence of WCAG conformance.
