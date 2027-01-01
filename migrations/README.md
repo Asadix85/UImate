@@ -15,6 +15,7 @@ The Phase 2 identity migration creates users, profiles, provider-neutral externa
 - Migrations never create production database roles or grant production privileges.
 - The runtime role must be non-superuser and must not have `BYPASSRLS`.
 - User context is set transaction-locally through `app.user_id`; never at connection scope.
+- Session authentication resolves an opaque token through `app.resolve_session(text)` before setting user context. Its SECURITY DEFINER owner is the non-login `uimate_auth_lookup` role, which has SELECT only on `app.users` and `app.user_sessions`; the ordinary runtime role receives EXECUTE only.
 - CI integration tests create a disposable non-superuser role and verify cross-user denial and missing-context default deny.
 - Role assignment writes and audit mutations are intentionally unavailable to the ordinary user-scoped role.
 
