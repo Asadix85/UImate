@@ -201,6 +201,9 @@ impl InstitutionalOidcProvider {
         client_id: &str,
         client_secret: &str,
         redirect_uri: &str,
+        expected_authorization_endpoint: &str,
+        expected_token_endpoint: &str,
+        expected_jwks_uri: &str,
         allowed_hosts: &[String],
     ) -> Result<Self, OidcProviderError> {
         let allowed_hosts: HashSet<String> = allowed_hosts
@@ -235,10 +238,13 @@ impl InstitutionalOidcProvider {
             .map_err(|_| OidcProviderError::DiscoveryFailed)?;
 
         if metadata.issuer().url().as_str() != issuer_url.url().as_str()
+            || metadata.authorization_endpoint().url().as_str() != expected_authorization_endpoint
+            || !metadata.token_endpoint().is_some_and(|endpoint| {
+                endpoint.url().as_str() == expected_token_endpoint
+                    && is_trusted_https_url(endpoint.url(), &allowed_hosts)
+            })
+            || metadata.jwks_uri().url().as_str() != expected_jwks_uri
             || !is_trusted_https_url(metadata.authorization_endpoint().url(), &allowed_hosts)
-            || !metadata
-                .token_endpoint()
-                .is_some_and(|endpoint| is_trusted_https_url(endpoint.url(), &allowed_hosts))
             || !is_trusted_https_url(metadata.jwks_uri().url(), &allowed_hosts)
         {
             return Err(OidcProviderError::DiscoveryFailed);
