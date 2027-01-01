@@ -20,7 +20,7 @@ use uimate_domain::{ProviderKey, UserId};
 use uimate_infrastructure::{
     account_links::{PgAccountLinkRepository, SystemAccountLinkClock, UuidLinkChallengeIssuer},
     audit::PgAuditWriter,
-    jobs::PgDurableJobQueue,
+    jobs::{PgDurableJobQueue, PgDurableJobScheduler},
     outbox::PgSecurityEventOutbox,
     roles::{PgRoleAssignmentRepository, PgRoleQueryRepository},
     sessions::{PgSessionRepository, SystemSessionClock, UuidSessionTokenIssuer},
@@ -1039,9 +1039,10 @@ async fn durable_jobs_are_idempotent_leased_and_dead_lettered() {
         .expect("load SQL migrations");
     migrator.run(&pool).await.expect("apply migrations");
 
+    let scheduler = PgDurableJobScheduler::new(pool.clone());
     let queue = PgDurableJobQueue::new(pool.clone());
     let dedupe_key = format!("sync-test:{}", uuid::Uuid::new_v4());
-    let first_id = queue
+    let first_id = scheduler
         .enqueue(
             "sync",
             "sync.account",
