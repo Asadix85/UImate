@@ -206,7 +206,7 @@ mod tests {
 
     #[test]
     fn provider_keys_follow_database_constraints() {
-        assert_eq!(ProviderKey::parse("telegram").unwrap().as_str(), "telegram");
+        assert_eq!(ProviderKey::parse("telegram").expect("valid provider key").as_str(), "telegram");
         assert!(ProviderKey::parse("Google").is_err());
         assert!(ProviderKey::parse("x").is_err());
         assert!(ProviderKey::parse("telegram/unsafe").is_err());
