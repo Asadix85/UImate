@@ -14,6 +14,13 @@
 \getenv outbox_worker_password UIMATE_OUTBOX_WORKER_PASSWORD
 \getenv job_scheduler_password UIMATE_JOB_SCHEDULER_PASSWORD
 
+-- Non-login SECURITY DEFINER owner. BYPASSRLS is isolated to this function owner;
+-- the ordinary runtime role receives EXECUTE only, never membership or table SELECT.
+SELECT 'CREATE ROLE uimate_auth_lookup NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION BYPASSRLS'
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_auth_lookup')
+\gexec
+ALTER ROLE uimate_auth_lookup NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION BYPASSRLS;
+
 SELECT format(
     'CREATE ROLE uimate_runtime LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION',
     :'runtime_password'
@@ -59,7 +66,7 @@ SELECT format('ALTER ROLE uimate_job_scheduler LOGIN PASSWORD %L NOSUPERUSER NOC
 
 -- Reset grants if this script is re-run; roles remain narrowly scoped.
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA app
-    FROM uimate_runtime, uimate_audit_writer, uimate_security_operator, uimate_outbox_worker, uimate_job_scheduler;
+    FROM uimate_runtime, uimate_audit_writer, uimate_security_operator, uimate_outbox_worker, uimate_job_scheduler, uimate_auth_lookup;
 REVOKE ALL ON FUNCTION app.current_user_id()
     FROM PUBLIC, uimate_runtime, uimate_audit_writer, uimate_security_operator;
 
@@ -67,6 +74,14 @@ SELECT format('GRANT CONNECT ON DATABASE %I TO uimate_runtime, uimate_audit_writ
 
 GRANT USAGE ON SCHEMA app TO uimate_runtime, uimate_audit_writer, uimate_security_operator, uimate_outbox_worker, uimate_job_scheduler;
 GRANT EXECUTE ON FUNCTION app.current_user_id() TO uimate_runtime;
+
+-- The resolver owner can inspect only the two tables needed to authenticate an opaque token.
+GRANT USAGE, CREATE ON SCHEMA app TO uimate_auth_lookup;
+GRANT SELECT ON app.users, app.user_sessions TO uimate_auth_lookup;
+ALTER FUNCTION app.resolve_session(text) OWNER TO uimate_auth_lookup;
+REVOKE CREATE ON SCHEMA app FROM uimate_auth_lookup;
+REVOKE ALL ON FUNCTION app.resolve_session(text) FROM PUBLIC, uimate_runtime;
+GRANT EXECUTE ON FUNCTION app.resolve_session(text) TO uimate_runtime;
 
 -- Ordinary tenant-scoped runtime: no audit writes, role mutation, DDL or RLS bypass.
 GRANT SELECT ON app.users, app.user_sessions, app.external_identities,

@@ -50,3 +50,11 @@ The security-operator role is deliberately powerful because it bypasses RLS. Its
 CI creates isolated test logins and verifies the adapter contracts against PostgreSQL 17. It does not execute the psql provisioning scripts against a production-like managed database, deploy secrets, or perform a production bootstrap. An operator must review and test those operational steps in a disposable staging database before deployment.
 
 The current Axum bootstrap does not yet load all five database URLs or wire the authentication and connector handlers. Do not assume production deployment is configured.
+
+
+## Session lookup boundary (Phase 3.3)
+
+- The runtime cannot identify a user from an opaque session token while RLS is still default-deny. It must call `app.resolve_session(text)` before setting `app.user_id`.
+- The resolver is SECURITY DEFINER, has a fixed `search_path`, returns only session ID, user ID and expiry, and rejects revoked/expired sessions and inactive users.
+- Its owner `uimate_auth_lookup` is a NOLOGIN, non-superuser, BYPASSRLS role with SELECT on only `app.users` and `app.user_sessions`. The ordinary runtime role gets EXECUTE on the function only and is never granted membership in the owner role.
+- The CI PostgreSQL integration test proves direct pre-context reads return no rows while the narrowly scoped resolver returns only valid principals.
