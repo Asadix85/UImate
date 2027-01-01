@@ -37,7 +37,7 @@ Expose the existing server-side session lifecycle through a narrow Axum boundary
 - [x] Runtime role provisioning grants INSERT-only access to `app.security_event_outbox`; the application role receives no SELECT/UPDATE/DELETE privileges on that table.
 - [x] PostgreSQL integration coverage asserts created/rotated/revoked event counts and verifies the issued session token is absent from outbox metadata.
 - [x] Existing non-superuser PostgreSQL session integration coverage still proves SHA-256-only token storage, cross-user rotation denial, exactly-one-winner concurrent rotation, predecessor invalidation, logout and revoke-all.
-- [x] Latest head `fd8aa491c1f0ce22b5a545d12cf066cee0f38aa1` passed [CI 53192398661](https://github.com/Asadix85/UImate/actions/runs/53192398661) and [Security 53192398633](https://github.com/Asadix85/UImate/actions/runs/53192398633). CI includes formatting, Clippy with warnings denied, workspace tests, PostgreSQL integration tests, frontend typecheck/build and production dependency audit.
+- [x] Latest head `2f9b7643a84692a1f4cdfeca1dda7f7ac4504834` passed [CI 53193706658](https://github.com/Asadix85/UImate/actions/runs/53193706658) and [Security 53193706661](https://github.com/Asadix85/UImate/actions/runs/53193706661). CI includes formatting, Clippy with warnings denied, workspace tests, PostgreSQL integration tests, frontend typecheck/build and production dependency audit.
 - Dedicated PostgreSQL integration tests for Passkey repository transactions and OIDC transaction consume/encryption are still outstanding from Phase 3.4.
 
 ## Verification
