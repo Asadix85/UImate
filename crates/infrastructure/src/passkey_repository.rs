@@ -329,7 +329,7 @@ impl PgPasskeyRepository {
             .map_err(provider_error)?;
         let updated_credential = credentials
             .iter()
-            .find(|credential| credential.cred_id() == matched_credential_id)
+            .find(|credential| credential.cred_id().as_slice() == matched_credential_id.as_slice())
             .ok_or(PasskeyRepositoryError)?;
         let record = PasskeyProvider::credential_record(updated_credential).map_err(provider_error)?;
 
