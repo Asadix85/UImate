@@ -17,7 +17,7 @@ AS $function$
     FROM app.user_sessions AS session
     JOIN app.users AS account ON account.id = session.user_id
     WHERE p_token IS NOT NULL
-      AND length(p_token) BETWEEN 1 AND 256
+      AND octet_length(convert_to(p_token, 'UTF8')) BETWEEN 1 AND 256
       AND session.token_hash = sha256(convert_to(p_token, 'UTF8'))
       AND session.revoked_at IS NULL
       AND session.expires_at > statement_timestamp()
