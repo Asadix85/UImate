@@ -125,6 +125,7 @@ CREATE TABLE app.user_connector_accounts (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (user_id, connector_config_id),
+    UNIQUE (user_id, id),
     UNIQUE (connector_config_id, external_account_ref)
 );
 
