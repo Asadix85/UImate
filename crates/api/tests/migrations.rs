@@ -16,7 +16,7 @@ use uimate_application::{
     audit::{AuditEvent, AuditOutcome, AuditWriter},
     connectors::{ConnectorRecord, SyncCursor, SyncResource},
     roles::{PrivilegedRole, RoleChangeOutcome, RoleManagementService, RoleQueryService},
-    sessions::{SessionError, SessionPolicy, SessionService},
+    sessions::{SessionError, SessionPolicy, SessionRepository, SessionService},
 };
 use uimate_domain::{ProviderKey, UserId};
 use uimate_infrastructure::{
@@ -25,6 +25,7 @@ use uimate_infrastructure::{
     audit::PgAuditWriter,
     jobs::{PgDurableJobQueue, PgDurableJobScheduler},
     outbox::PgSecurityEventOutbox,
+    passkey_repository::PgPasskeyRepository,
     roles::{PgRoleAssignmentRepository, PgRoleQueryRepository},
     sessions::{PgSessionRepository, SystemSessionClock, UuidSessionTokenIssuer},
     sync::PgSyncRepository,
@@ -142,6 +143,10 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .execute(&pool)
         .await
         .expect("grant only session revocation and last-seen updates");
+    sqlx::query("GRANT UPDATE (revoked_at) ON app.passkey_credentials TO uimate_rls_test")
+        .execute(&pool)
+        .await
+        .expect("grant only passkey revocation updates");
     sqlx::query("REVOKE INSERT, UPDATE, DELETE ON app.audit_events FROM uimate_rls_test")
         .execute(&pool)
         .await
@@ -155,6 +160,10 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .execute(&pool)
         .await
         .expect("grant RLS context helper");
+    sqlx::query("GRANT EXECUTE ON FUNCTION app.resolve_session(text) TO uimate_rls_test")
+        .execute(&pool)
+        .await
+        .expect("grant session resolver for idle-expiry integration test");
 
     let user_a: String =
         sqlx::query_scalar("INSERT INTO app.users DEFAULT VALUES RETURNING id::text")
@@ -287,6 +296,99 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
             .expect("revoked fourth session"),
     );
 
+    let lifecycle_counts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT
+            COUNT(*) FILTER (WHERE event_type = 'session.created'),
+            COUNT(*) FILTER (WHERE event_type = 'session.rotated'),
+            COUNT(*) FILTER (WHERE event_type = 'session.revoked')
+         FROM app.security_event_outbox WHERE actor_user_id = $1",
+    )
+    .bind(first_user_id.as_uuid())
+    .fetch_one(&pool)
+    .await
+    .expect("read transactional session lifecycle events");
+    assert_eq!(lifecycle_counts, (3, 1, 3));
+
+    let token_leaks: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM app.security_event_outbox
+         WHERE actor_user_id = $1 AND metadata::text LIKE '%' || $2 || '%'",
+    )
+    .bind(first_user_id.as_uuid())
+    .bind(&first_token)
+    .fetch_one(&pool)
+    .await
+    .expect("check that session tokens are absent from outbox metadata");
+    assert_eq!(
+        token_leaks, 0,
+        "session tokens must never enter audit metadata"
+    );
+
+    let activity_repository = PgSessionRepository::new(role_pool.clone());
+    let recently_used = session_service
+        .create(first_user_id, None)
+        .await
+        .expect("create session for idle activity test");
+    sqlx::query(
+        "UPDATE app.user_sessions SET last_seen_at = now() - interval '6 minutes' WHERE id = $1",
+    )
+    .bind(recently_used.id().as_uuid())
+    .execute(&pool)
+    .await
+    .expect("age session activity timestamp");
+    assert!(
+        activity_repository
+            .touch_session(recently_used.id(), first_user_id)
+            .await
+            .expect("refresh recent session activity"),
+        "an active session inside the idle window remains valid"
+    );
+    let refreshed_at: chrono::DateTime<chrono::Utc> =
+        sqlx::query_scalar("SELECT last_seen_at FROM app.user_sessions WHERE id = $1")
+            .bind(recently_used.id().as_uuid())
+            .fetch_one(&pool)
+            .await
+            .expect("read refreshed activity timestamp");
+    assert!(
+        refreshed_at > chrono::Utc::now() - chrono::Duration::minutes(1),
+        "activity should refresh when the five-minute throttle elapses"
+    );
+
+    let idle_expired = session_service
+        .create(first_user_id, None)
+        .await
+        .expect("create session for idle-expiry test");
+    sqlx::query(
+        "UPDATE app.user_sessions SET last_seen_at = now() - interval '15 days' WHERE id = $1",
+    )
+    .bind(idle_expired.id().as_uuid())
+    .execute(&pool)
+    .await
+    .expect("expire session by idle age");
+    assert!(
+        activity_repository
+            .resolve_session(idle_expired.token().expose())
+            .await
+            .expect("resolve idle-expired session")
+            .is_none(),
+        "session resolver must reject sessions idle for more than fourteen days"
+    );
+    assert!(
+        !activity_repository
+            .touch_session(idle_expired.id(), first_user_id)
+            .await
+            .expect("reject idle-expired session activity"),
+        "idle-expired sessions cannot be revived by touching them"
+    );
+    assert!(
+        matches!(
+            session_service
+                .rotate(first_user_id, idle_expired.token().expose(), None)
+                .await,
+            Err(SessionError::InvalidSession)
+        ),
+        "idle-expired sessions cannot be rotated"
+    );
+
     sqlx::query("UPDATE app.users SET status = 'suspended' WHERE id = $1")
         .bind(second_user_id.as_uuid())
         .execute(&pool)
@@ -295,6 +397,40 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
     assert!(
         session_service.create(second_user_id, None).await.is_err(),
         "suspended users must not receive new sessions"
+    );
+
+    let synthetic_credential_id = vec![1_u8, 2, 3, 4, 5];
+    let passkey_record_id: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO app.passkey_credentials (user_id, credential_id, credential_data)
+         VALUES ($1, $2, '{}'::jsonb) RETURNING id",
+    )
+    .bind(first_user_id.as_uuid())
+    .bind(&synthetic_credential_id)
+    .fetch_one(&pool)
+    .await
+    .expect("insert synthetic passkey credential");
+    let passkey_repository = PgPasskeyRepository::new(role_pool.clone());
+    assert!(
+        passkey_repository
+            .revoke_credential(first_user_id, &synthetic_credential_id)
+            .await
+            .expect("revoke passkey through least-privilege role"),
+        "active passkey should be revoked"
+    );
+    let passkey_event: (String, String, String) = sqlx::query_as(
+        "SELECT event_type, target_type, target_id FROM app.security_event_outbox WHERE dedupe_key = $1",
+    )
+    .bind(format!("passkey.revoked:{passkey_record_id}"))
+    .fetch_one(&pool)
+    .await
+    .expect("read passkey revocation outbox event");
+    assert_eq!(
+        passkey_event,
+        (
+            "passkey.revoked".to_owned(),
+            "passkey_credential".to_owned(),
+            passkey_record_id.to_string()
+        )
     );
 
     role_pool.close().await;
@@ -549,6 +685,10 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
     .execute(&pool)
     .await
     .expect("grant account-link inserts");
+    sqlx::query("GRANT INSERT ON app.security_event_outbox TO uimate_link_test")
+        .execute(&pool)
+        .await
+        .expect("grant append-only security outbox inserts");
     sqlx::query("GRANT UPDATE (consumed_at) ON app.account_link_challenges TO uimate_link_test")
         .execute(&pool)
         .await
@@ -764,6 +904,33 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
             .await
             .expect("protect final identity"),
         UnlinkOutcome::LastExternalIdentity,
+    );
+
+    let user_a_link_events: (i64, i64, i64) = sqlx::query_as(
+        "SELECT
+            COUNT(*) FILTER (WHERE event_type = 'account_link.identity_linked'),
+            COUNT(*) FILTER (WHERE event_type = 'account_link.identity_unlinked'),
+            COUNT(*) FILTER (WHERE event_type = 'account_link.unlink_rejected')
+         FROM app.security_event_outbox WHERE actor_user_id = $1",
+    )
+    .bind(user_a.as_uuid())
+    .fetch_one(&pool)
+    .await
+    .expect("read account-link lifecycle events");
+    assert_eq!(user_a_link_events, (2, 1, 1));
+
+    let provider_subject_leaks: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM app.security_event_outbox
+         WHERE actor_user_id = $1 AND metadata::text LIKE '%' || $2 || '%'",
+    )
+    .bind(user_a.as_uuid())
+    .bind(&proof)
+    .fetch_one(&pool)
+    .await
+    .expect("verify provider subjects are absent from outbox metadata");
+    assert_eq!(
+        provider_subject_leaks, 0,
+        "provider subject assertions must not enter audit metadata"
     );
 
     let expired_challenge = link_service
@@ -1614,11 +1781,18 @@ async fn security_outbox_uses_separate_worker_and_audit_writer_roles() {
     );
 
     let dispatcher = PgSecurityEventOutbox::new(outbox_pool.clone(), audit_pool.clone());
+    let pending_before_dispatch: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM app.security_event_outbox
+         WHERE delivered_at IS NULL AND dead_lettered_at IS NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("count pending security events");
     let first = dispatcher
-        .dispatch_once(8)
+        .dispatch_once(100)
         .await
-        .expect("dispatch synthetic security event");
-    assert_eq!(first.delivered, 1);
+        .expect("dispatch pending security events");
+    assert_eq!(i64::from(first.delivered), pending_before_dispatch);
     assert_eq!(first.failed, 0);
     let second = dispatcher
         .dispatch_once(8)

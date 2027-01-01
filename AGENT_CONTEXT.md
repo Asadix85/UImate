@@ -3,7 +3,7 @@
 > **Read this file first before making any change to this repository.**
 >
 > Last updated: 2027-01-01  
-> Status: Phase 2 implementation complete; Phase 3 authentication direction accepted; implementation kickoff  
+> Status: Phase 3 authentication implementation in progress; Phase 3.5 session lifecycle hardening underway  
 > Product owner decisions in this file are authoritative unless superseded by a newer accepted ADR.
 
 ## 1. Mission
@@ -26,6 +26,7 @@ The product must be reliable, secure, accessible, mobile-first, and genuinely pl
 10. **No fake completion:** never claim tests, security checks, accessibility checks, or deployment validation ran unless they actually did. State limitations clearly.
 11. **Small coherent changes:** each phase should produce reviewable, tested increments. Do not scaffold empty directories or half-implemented features just to make the tree look complete.
 12. **Document decisions:** significant architecture/product decisions belong in `docs/adr/`; update this file when project status or decisions change.
+13. **Backend-first execution:** keep advancing backend implementation and verification until the backend exit gates are genuinely met; do not stop after a green subtask or pivot to frontend work while backend dependencies remain. After meaningful changes, update `AGENT_CONTEXT.md` and the active phase report. Never invent institution-specific LMS/SSO contracts, and never merge, deploy or start a beta without explicit product-owner approval.
 
 ## 3. Approved target architecture
 
@@ -426,3 +427,35 @@ Implementation branch: `phase-3.4/passkey-and-institutional-oidc`; Draft PR [#13
 - [ ] Account-enumeration-safe passkey authentication endpoints, session issuance/rotation/revocation, recovery flows and identity lifecycle audit-outbox events remain outstanding.
 - No institution issuer, client ID/secret, redirect domain, RP ID or real student account is configured. No authentication endpoint is production-ready.
 - No merge, deployment or beta is authorized. Keep PR #13 Draft until its CI, integration/security coverage and dependent PR chain are reviewed.
+
+
+### Phase 3.5 — authenticated session HTTP boundary (2027-01-01)
+
+Implementation branch: `phase-3.5/auth-api-session-boundary`, stacked on Phase 3.4 / Draft PR #13.
+Draft PR [#14](https://github.com/Asadix85/UImate/pull/14) contains this slice and targets `phase-3.4/passkey-and-institutional-oidc`; it must remain stacked behind PR #13.
+
+- [x] Added cookie-backed session guard using the existing database SECURITY DEFINER resolver; only one well-formed host-only session cookie is accepted.
+- [x] Added `GET /api/v1/auth/session`, `POST /api/v1/auth/session/rotate`, `POST /api/v1/auth/logout`, and `POST /api/v1/auth/logout-all`.
+- [x] Rotation delegates to the existing application SessionService and atomically invalidates the predecessor.
+- [x] Cookies are `__Host-uimate_session`, Secure, HttpOnly, SameSite=Lax, Path=/, host-only, 30-day absolute Max-Age.
+- [x] Mutating routes require exact normalized Origin equality with `APP_ORIGIN`; missing origin configuration rejects mutations, malformed configured origins fail startup.
+- [x] Added no-store responses, generic error codes, OpenAPI path/schema entries and API unit tests for cookie and Origin validation.
+- [x] Added `APP_ORIGIN` to `.env.example`, updated README status and added `docs/PHASE_3_5_PROGRESS_REPORT.md`.
+- [x] First CI run verified frontend typecheck/build and production dependency audit; Security passed Gitleaks and cargo-audit. Rust formatting initially failed on style-only diffs; the exact rustfmt changes were applied to `auth.rs` and `main.rs`.
+- [x] Fixed compile/lint findings from CI: typed malformed-cookie errors, OpenAPI-safe string session IDs, explicit API application dependency/lockfile, correct Axum router-state composition, Markdown docs and single-match lints.
+- [x] Final CI [53190763475](https://github.com/Asadix85/UImate/actions/runs/53190763475) passed on head `489b30e88d81e862117e73080ef3f2859bb051ea`: formatting, Clippy with warnings denied, all workspace tests, PostgreSQL migration/session integration suite, frontend typecheck/build and pnpm audit.
+- [x] Final Security [53190763447](https://github.com/Asadix85/UImate/actions/runs/53190763447) passed Gitleaks and cargo-audit.
+- [x] Existing non-superuser PostgreSQL tests cover token-digest-only storage, cross-user rotation denial, exactly-one-winner concurrent rotation, predecessor invalidation, logout and revoke-all.
+- [x] Added PostgreSQL assertions for transactional session outbox events and absence of raw tokens in event metadata.
+- [ ] Dedicated PostgreSQL-backed HTTP middleware/route integration tests remain outstanding.
+- [x] Session creation, rotation, logout and revoke-all append sanitized lifecycle events to the security outbox in the same transaction as session mutations; failed event writes roll back the mutation.
+- [x] Runtime role provisioning grants INSERT-only access to the security outbox; integration tests verify event counts and absence of raw session tokens in metadata.
+- [x] Latest verified head `1b91d2e5304b9cbba8989b145e4fe79ec35a3ff4` passed [CI 53195795924](https://github.com/Asadix85/UImate/actions/runs/53195795924) and [Security 53195795887](https://github.com/Asadix85/UImate/actions/runs/53195795887), including Rust fmt/Clippy/workspace tests, PostgreSQL integration, frontend typecheck/build and dependency audit.
+- [ ] Connect a verified Passkey/OIDC authentication result to initial session issuance; there is intentionally no route that creates a session from unverified input.
+- [x] Enforced the accepted 14-day idle timeout in session resolution and rotation, retaining the 30-day absolute lifetime; middleware refreshes last-seen at most once per five minutes.
+- [x] PostgreSQL integration tests cover idle activity refresh, idle-expiry rejection and refusal to revive or rotate an idle-expired session.
+- [x] Passkey registration, successful authentication and credential revocation append sanitized outbox events transactionally; PostgreSQL integration tests verify revocation event production under the non-superuser RLS role.
+- [x] Account-link challenge creation/completion, identity-link/unlink outcomes and OIDC transaction creation/consumption/rejection append sanitized security outbox events transactionally. Provider subjects, state, nonce, PKCE verifier and challenge proofs are excluded from event metadata.
+- [x] PostgreSQL tests verify account-link lifecycle event counts/redaction and OIDC encrypted-at-rest secrets, single-use consumption, replay rejection and audit events.
+- [ ] Institution SSO config/secret-manager loading, account provisioning policy, recovery and device-management UI remain unresolved.
+- This slice does not enable a production login flow, create users, merge identities, or authorize deployment. No merge/deploy/beta is authorized.

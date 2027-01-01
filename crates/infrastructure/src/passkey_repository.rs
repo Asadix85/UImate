@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 use chrono::{DateTime, Duration, Utc};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::{PgPool, Postgres, Transaction};
 use uimate_domain::UserId;
 use uuid::Uuid;
@@ -179,6 +179,16 @@ impl PgPasskeyRepository {
         .await
         .map_err(storage_error)?;
 
+        append_security_event(
+            &mut transaction,
+            user_id,
+            "passkey.registered",
+            credential_id,
+            &format!("passkey.registered:{credential_id}"),
+            json!({"credential_id": credential_id}),
+        )
+        .await?;
+
         let consumed = sqlx::query(
             "UPDATE app.webauthn_challenges SET consumed_at = statement_timestamp() \
              WHERE id = $1 AND user_id = $2 AND consumed_at IS NULL",
@@ -210,17 +220,29 @@ impl PgPasskeyRepository {
         }
         let mut transaction = self.pool.begin().await.map_err(storage_error)?;
         Self::set_user_context(&mut transaction, user_id).await?;
-        let result = sqlx::query(
-            "UPDATE app.passkey_credentials SET revoked_at = statement_timestamp() \
-             WHERE user_id = $1 AND credential_id = $2 AND revoked_at IS NULL",
+        let revoked_id = sqlx::query_scalar::<_, Uuid>(
+            "UPDATE app.passkey_credentials SET revoked_at = statement_timestamp() WHERE user_id = $1 AND credential_id = $2 AND revoked_at IS NULL RETURNING id",
         )
         .bind(user_id.as_uuid())
         .bind(credential_id)
-        .execute(&mut *transaction)
+        .fetch_optional(&mut *transaction)
         .await
         .map_err(storage_error)?;
+
+        if let Some(id) = revoked_id {
+            append_security_event(
+                &mut transaction,
+                user_id,
+                "passkey.revoked",
+                id,
+                &format!("passkey.revoked:{id}"),
+                json!({"credential_id": id}),
+            )
+            .await?;
+        }
+
         transaction.commit().await.map_err(storage_error)?;
-        Ok(result.rows_affected() == 1)
+        Ok(revoked_id.is_some())
     }
 
     /// Starts authentication for an account's known, active passkeys.
@@ -334,10 +356,8 @@ impl PgPasskeyRepository {
         let record =
             PasskeyProvider::credential_record(updated_credential).map_err(provider_error)?;
 
-        let updated = sqlx::query(
-            "UPDATE app.passkey_credentials SET sign_count = $1, transports = $2, \
-             backup_eligible = $3, backup_state = $4, credential_data = $5, last_used_at = statement_timestamp() \
-             WHERE user_id = $6 AND credential_id = $7 AND revoked_at IS NULL",
+        let updated_id = sqlx::query_scalar::<_, Uuid>(
+            "UPDATE app.passkey_credentials SET sign_count = $1, transports = $2, backup_eligible = $3, backup_state = $4, credential_data = $5, last_used_at = statement_timestamp() WHERE user_id = $6 AND credential_id = $7 AND revoked_at IS NULL RETURNING id",
         )
         .bind(record.sign_count)
         .bind(&record.transports)
@@ -346,12 +366,20 @@ impl PgPasskeyRepository {
         .bind(&record.credential_data)
         .bind(user_id.as_uuid())
         .bind(&record.credential_id)
-        .execute(&mut *transaction)
+        .fetch_optional(&mut *transaction)
         .await
-        .map_err(storage_error)?;
-        if updated.rows_affected() != 1 {
-            return Err(PasskeyRepositoryError);
-        }
+        .map_err(storage_error)?
+        .ok_or(PasskeyRepositoryError)?;
+
+        append_security_event(
+            &mut transaction,
+            user_id,
+            "passkey.authenticated",
+            updated_id,
+            &format!("passkey.authenticated:{}:{}", updated_id, Uuid::new_v4()),
+            json!({"credential_id": updated_id}),
+        )
+        .await?;
 
         let consumed = sqlx::query(
             "UPDATE app.webauthn_challenges SET consumed_at = statement_timestamp() \
@@ -369,6 +397,28 @@ impl PgPasskeyRepository {
         transaction.commit().await.map_err(storage_error)?;
         Ok(user_id)
     }
+}
+
+async fn append_security_event(
+    transaction: &mut Transaction<'_, Postgres>,
+    user_id: UserId,
+    event_type: &str,
+    credential_id: Uuid,
+    dedupe_key: &str,
+    metadata: Value,
+) -> Result<(), PasskeyRepositoryError> {
+    sqlx::query(
+        "INSERT INTO app.security_event_outbox (event_type, actor_user_id, target_type, target_id, outcome, metadata, dedupe_key) VALUES ($1, $2, 'passkey_credential', $3, 'success', $4, $5)",
+    )
+    .bind(event_type)
+    .bind(user_id.as_uuid())
+    .bind(credential_id.to_string())
+    .bind(metadata)
+    .bind(dedupe_key)
+    .execute(&mut **transaction)
+    .await
+    .map_err(storage_error)?;
+    Ok(())
 }
 
 fn valid_challenge_expiry(expires_at: DateTime<Utc>) -> bool {

@@ -92,6 +92,8 @@ GRANT INSERT, DELETE ON app.external_identities TO uimate_runtime;
 GRANT INSERT ON app.account_link_challenges TO uimate_runtime;
 GRANT UPDATE (consumed_at) ON app.account_link_challenges TO uimate_runtime;
 GRANT INSERT ON app.user_sessions TO uimate_runtime;
+-- Session state transitions enqueue audit events in the same DB transaction.
+GRANT INSERT ON app.security_event_outbox TO uimate_runtime;
 GRANT UPDATE (revoked_at, last_seen_at) ON app.user_sessions TO uimate_runtime;
 GRANT SELECT ON app.institutions, app.connector_configs, app.institution_sso_configs TO uimate_runtime;
 GRANT SELECT, INSERT ON app.passkey_credentials, app.recovery_codes TO uimate_runtime;

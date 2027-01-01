@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 use chrono::{DateTime, Utc};
+use serde_json::{Value, json};
 use sqlx::{PgPool, Postgres, Transaction};
 use uimate_application::account_links::{
     AccountLinkClock, AccountLinkRepository, AccountLinkRepositoryError, CompleteLinkOutcome,
@@ -87,18 +88,30 @@ impl AccountLinkRepository for PgAccountLinkRepository {
             .await
             .map_err(storage_error)?;
 
-            sqlx::query(
-                "INSERT INTO app.account_link_challenges \
-                 (user_id, provider, challenge_hash, expires_at) \
-                 VALUES ($1, $2, sha256(convert_to($3, 'UTF8')), $4)",
+            let challenge_id = sqlx::query_scalar::<_, Uuid>(
+                "INSERT INTO app.account_link_challenges (user_id, provider, challenge_hash, expires_at) VALUES ($1, $2, sha256(convert_to($3, 'UTF8')), $4) RETURNING id",
             )
             .bind(user_id.as_uuid())
             .bind(provider.as_str())
             .bind(challenge)
             .bind(expires_at)
-            .execute(&mut *tx)
+            .fetch_one(&mut *tx)
             .await
             .map_err(storage_error)?;
+
+            append_security_event(
+                &mut tx,
+                user_id,
+                SecurityEvent {
+                    event_type: "account_link.challenge_created",
+                    target_type: "account_link_challenge",
+                    target_id: Some(challenge_id),
+                    outcome: "success",
+                    dedupe_key: format!("account_link.challenge_created:{challenge_id}"),
+                    metadata: json!({"provider": provider.as_str()}),
+                },
+            )
+            .await?;
 
             tx.commit().await.map_err(storage_error)?;
             Ok(true)
@@ -139,10 +152,10 @@ impl AccountLinkRepository for PgAccountLinkRepository {
             .await
             .map_err(storage_error)?;
 
-            if consumed.is_none() {
+            let Some(challenge_id) = consumed else {
                 tx.commit().await.map_err(storage_error)?;
                 return Ok(CompleteLinkOutcome::InvalidChallenge);
-            }
+            };
 
             // Consume the challenge even if the provider identity is already claimed.
             // This prevents replaying a valid provider callback against the same challenge.
@@ -160,11 +173,40 @@ impl AccountLinkRepository for PgAccountLinkRepository {
             .await
             .map_err(storage_error)?;
 
+            let outcome = if let Some(id) = identity {
+                append_security_event(
+                    &mut tx,
+                    user_id,
+                    SecurityEvent {
+                        event_type: "account_link.identity_linked",
+                        target_type: "external_identity",
+                        target_id: Some(id),
+                        outcome: "success",
+                        dedupe_key: format!("account_link.completed:{challenge_id}"),
+                        metadata: json!({"provider": provider.as_str()}),
+                    },
+                )
+                .await?;
+                CompleteLinkOutcome::Linked(ExternalIdentityId::from_uuid(id))
+            } else {
+                append_security_event(
+                    &mut tx,
+                    user_id,
+                    SecurityEvent {
+                        event_type: "account_link.identity_link_rejected",
+                        target_type: "external_identity",
+                        target_id: None,
+                        outcome: "denied",
+                        dedupe_key: format!("account_link.completed:{challenge_id}"),
+                        metadata: json!({"provider": provider.as_str(), "reason": "identity_already_linked"}),
+                    },
+                )
+                .await?;
+                CompleteLinkOutcome::IdentityAlreadyLinked
+            };
+
             tx.commit().await.map_err(storage_error)?;
-            Ok(match identity {
-                Some(id) => CompleteLinkOutcome::Linked(ExternalIdentityId::from_uuid(id)),
-                None => CompleteLinkOutcome::IdentityAlreadyLinked,
-            })
+            Ok(outcome)
         }
     }
 
@@ -203,6 +245,22 @@ impl AccountLinkRepository for PgAccountLinkRepository {
             .await
             .map_err(storage_error)?;
             if count <= 1 {
+                append_security_event(
+                    &mut tx,
+                    user_id,
+                    SecurityEvent {
+                        event_type: "account_link.unlink_rejected",
+                        target_type: "external_identity",
+                        target_id: Some(identity_id),
+                        outcome: "denied",
+                        dedupe_key: format!(
+                            "account_link.unlink_rejected:{identity_id}:{}",
+                            Uuid::new_v4()
+                        ),
+                        metadata: json!({"provider": provider.as_str(), "reason": "last_external_identity"}),
+                    },
+                )
+                .await?;
                 tx.commit().await.map_err(storage_error)?;
                 return Ok(UnlinkOutcome::LastExternalIdentity);
             }
@@ -212,12 +270,55 @@ impl AccountLinkRepository for PgAccountLinkRepository {
                 .execute(&mut *tx)
                 .await
                 .map_err(storage_error)?;
+            append_security_event(
+                &mut tx,
+                user_id,
+                SecurityEvent {
+                    event_type: "account_link.identity_unlinked",
+                    target_type: "external_identity",
+                    target_id: Some(identity_id),
+                    outcome: "success",
+                    dedupe_key: format!("account_link.unlinked:{identity_id}"),
+                    metadata: json!({"provider": provider.as_str()}),
+                },
+            )
+            .await?;
             tx.commit().await.map_err(storage_error)?;
             Ok(UnlinkOutcome::Unlinked(ExternalIdentityId::from_uuid(
                 identity_id,
             )))
         }
     }
+}
+
+struct SecurityEvent {
+    event_type: &'static str,
+    target_type: &'static str,
+    target_id: Option<Uuid>,
+    outcome: &'static str,
+    dedupe_key: String,
+    metadata: Value,
+}
+
+async fn append_security_event(
+    transaction: &mut Transaction<'_, Postgres>,
+    user_id: UserId,
+    event: SecurityEvent,
+) -> Result<(), AccountLinkRepositoryError> {
+    sqlx::query(
+        "INSERT INTO app.security_event_outbox (event_type, actor_user_id, target_type, target_id, outcome, metadata, dedupe_key) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(event.event_type)
+    .bind(user_id.as_uuid())
+    .bind(event.target_type)
+    .bind(event.target_id.map(|id| id.to_string()))
+    .bind(event.outcome)
+    .bind(event.metadata)
+    .bind(event.dedupe_key)
+    .execute(&mut **transaction)
+    .await
+    .map_err(storage_error)?;
+    Ok(())
 }
 
 /// Production UTC clock for account-link operations.

@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 use chrono::{DateTime, Utc};
+use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 use uimate_application::sessions::{
     SessionClock, SessionPrincipal, SessionRepository, SessionRepositoryError, SessionSecret,
@@ -22,6 +23,47 @@ impl PgSessionRepository {
     #[must_use]
     pub const fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// Refreshes the idle timestamp at most once every five minutes.
+    ///
+    /// Returns false when the session is revoked, absolutely expired, or idle-expired.
+    /// The five-minute write throttle avoids a database UPDATE on every API request.
+    ///
+    /// # Errors
+    /// Returns an error when the session store cannot be read or updated.
+    pub async fn touch_session(
+        &self,
+        session_id: SessionId,
+        user_id: UserId,
+    ) -> Result<bool, SessionRepositoryError> {
+        let mut transaction = self.pool.begin().await.map_err(storage_error)?;
+        Self::set_user_context(&mut transaction, user_id).await?;
+
+        let touched = sqlx::query_scalar::<_, Uuid>(
+            "UPDATE app.user_sessions SET last_seen_at = statement_timestamp() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > statement_timestamp() AND last_seen_at > statement_timestamp() - interval '14 days' AND last_seen_at < statement_timestamp() - interval '5 minutes' RETURNING id",
+        )
+        .bind(session_id.as_uuid())
+        .bind(user_id.as_uuid())
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
+
+        let active = if touched.is_some() {
+            true
+        } else {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM app.user_sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > statement_timestamp() AND last_seen_at > statement_timestamp() - interval '14 days')",
+            )
+            .bind(session_id.as_uuid())
+            .bind(user_id.as_uuid())
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(storage_error)?
+        };
+
+        transaction.commit().await.map_err(storage_error)?;
+        Ok(active)
     }
 
     async fn set_user_context(
@@ -48,6 +90,28 @@ impl PgSessionRepository {
                 .map_err(storage_error)?;
 
         Ok(active.unwrap_or(false))
+    }
+
+    async fn append_security_event(
+        transaction: &mut Transaction<'_, Postgres>,
+        user_id: UserId,
+        event_type: &str,
+        target_id: Uuid,
+        dedupe_key: &str,
+        metadata: serde_json::Value,
+    ) -> Result<(), SessionRepositoryError> {
+        sqlx::query(
+            "INSERT INTO app.security_event_outbox (event_type, actor_user_id, target_type, target_id, outcome, metadata, dedupe_key) VALUES ($1, $2, 'user_session', $3, 'success', $4, $5)",
+        )
+        .bind(event_type)
+        .bind(user_id.as_uuid())
+        .bind(target_id.to_string())
+        .bind(metadata)
+        .bind(dedupe_key)
+        .execute(&mut **transaction)
+        .await
+        .map_err(storage_error)?;
+        Ok(())
     }
 }
 
@@ -113,6 +177,16 @@ impl SessionRepository for PgSessionRepository {
             .await
             .map_err(storage_error)?;
 
+            Self::append_security_event(
+                &mut transaction,
+                user_id,
+                "session.created",
+                id,
+                &format!("session.created:{id}"),
+                json!({"session_id": id, "device_label_present": device_label.is_some()}),
+            )
+            .await?;
+
             transaction.commit().await.map_err(storage_error)?;
             Ok(SessionId::from_uuid(id))
         }
@@ -140,7 +214,7 @@ impl SessionRepository for PgSessionRepository {
                 "UPDATE app.user_sessions SET revoked_at = now() \
                  WHERE user_id = $1 \
                    AND token_hash = sha256(convert_to($2, 'UTF8')) \
-                   AND revoked_at IS NULL AND expires_at > now() \
+                   AND revoked_at IS NULL AND expires_at > now() AND last_seen_at > now() - interval '14 days' \
                  RETURNING id",
             )
             .bind(user_id.as_uuid())
@@ -168,6 +242,16 @@ impl SessionRepository for PgSessionRepository {
             .await
             .map_err(storage_error)?;
 
+            Self::append_security_event(
+                &mut transaction,
+                user_id,
+                "session.rotated",
+                successor,
+                &format!("session.rotated:{successor}"),
+                json!({"predecessor_session_id": predecessor_id, "successor_session_id": successor}),
+            )
+            .await?;
+
             transaction.commit().await.map_err(storage_error)?;
             Ok(Some(SessionId::from_uuid(successor)))
         }
@@ -182,19 +266,29 @@ impl SessionRepository for PgSessionRepository {
             let mut transaction = self.pool.begin().await.map_err(storage_error)?;
             Self::set_user_context(&mut transaction, user_id).await?;
 
-            let result = sqlx::query(
-                "UPDATE app.user_sessions SET revoked_at = now() \
-                 WHERE user_id = $1 AND token_hash = sha256(convert_to($2, 'UTF8')) \
-                   AND revoked_at IS NULL",
+            let revoked_id = sqlx::query_scalar::<_, Uuid>(
+                "UPDATE app.user_sessions SET revoked_at = now() WHERE user_id = $1 AND token_hash = sha256(convert_to($2, 'UTF8')) AND revoked_at IS NULL RETURNING id",
             )
             .bind(user_id.as_uuid())
             .bind(token)
-            .execute(&mut *transaction)
+            .fetch_optional(&mut *transaction)
             .await
             .map_err(storage_error)?;
 
+            if let Some(session_id) = revoked_id {
+                Self::append_security_event(
+                    &mut transaction,
+                    user_id,
+                    "session.revoked",
+                    session_id,
+                    &format!("session.revoked:{session_id}"),
+                    json!({"session_id": session_id}),
+                )
+                .await?;
+            }
+
             transaction.commit().await.map_err(storage_error)?;
-            Ok(result.rows_affected() == 1)
+            Ok(revoked_id.is_some())
         }
     }
 
@@ -206,17 +300,28 @@ impl SessionRepository for PgSessionRepository {
             let mut transaction = self.pool.begin().await.map_err(storage_error)?;
             Self::set_user_context(&mut transaction, user_id).await?;
 
-            let result = sqlx::query(
-                "UPDATE app.user_sessions SET revoked_at = now() \
-                 WHERE user_id = $1 AND revoked_at IS NULL",
+            let revoked_ids = sqlx::query_scalar::<_, Uuid>(
+                "UPDATE app.user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL RETURNING id",
             )
             .bind(user_id.as_uuid())
-            .execute(&mut *transaction)
+            .fetch_all(&mut *transaction)
             .await
             .map_err(storage_error)?;
 
+            for session_id in &revoked_ids {
+                Self::append_security_event(
+                    &mut transaction,
+                    user_id,
+                    "session.revoked",
+                    *session_id,
+                    &format!("session.revoked:{session_id}"),
+                    json!({"session_id": session_id, "reason": "revoke_all"}),
+                )
+                .await?;
+            }
+
             transaction.commit().await.map_err(storage_error)?;
-            Ok(result.rows_affected())
+            Ok(revoked_ids.len() as u64)
         }
     }
 }

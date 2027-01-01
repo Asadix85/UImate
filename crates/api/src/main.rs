@@ -2,6 +2,7 @@
 
 use std::{env, net::SocketAddr};
 
+mod auth;
 pub mod telegram_init_data;
 
 use axum::{
@@ -66,12 +67,19 @@ async fn ready(State(state): State<AppState>) -> Response {
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(live, ready),
-    components(schemas(HealthResponse)),
+    paths(
+        live,
+        ready,
+        auth::current_session,
+        auth::rotate_session,
+        auth::logout,
+        auth::logout_all
+    ),
+    components(schemas(HealthResponse, auth::SessionResponse, auth::AuthErrorResponse)),
     info(
         title = "UImate API",
         version = "0.1.0",
-        description = "Initial public contract for UImate service health."
+        description = "Health and authenticated session lifecycle endpoints for UImate."
     )
 )]
 struct ApiDoc;
@@ -102,12 +110,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .connect(&database_url)
         .await?;
 
+    let app_origin = env::var("APP_ORIGIN").ok();
+    if app_origin.is_none() {
+        tracing::warn!(
+            "APP_ORIGIN is unset; state-changing authentication endpoints will reject requests"
+        );
+    }
+    let auth_state = auth::AuthState::new(database.clone(), app_origin.as_deref())?;
     let state = AppState { database };
     let app = Router::new()
         .route("/health/live", get(live))
         .route("/health/ready", get(ready))
         .route("/openapi.json", get(openapi))
         .with_state(state)
+        .nest("/api/v1/auth", auth::router(auth_state))
         .layer(TraceLayer::new_for_http());
 
     let listener = TcpListener::bind(listen_addr).await?;
@@ -135,5 +151,9 @@ mod tests {
 
         assert!(paths.contains_key("/health/live"));
         assert!(paths.contains_key("/health/ready"));
+        assert!(paths.contains_key("/api/v1/auth/session"));
+        assert!(paths.contains_key("/api/v1/auth/session/rotate"));
+        assert!(paths.contains_key("/api/v1/auth/logout"));
+        assert!(paths.contains_key("/api/v1/auth/logout-all"));
     }
 }
