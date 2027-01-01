@@ -77,22 +77,37 @@ impl PgSecurityEventOutbox {
         for row in rows {
             let id: uuid::Uuid = row.try_get("id")?;
             let lease_token: uuid::Uuid = row.try_get("lease_token")?;
-            let result = sqlx::query(
-                "INSERT INTO app.audit_events \
-                 (source_outbox_id, actor_user_id, action, target_type, target_id, \
-                  outcome, request_id, metadata) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
-                 ON CONFLICT (source_outbox_id) WHERE source_outbox_id IS NOT NULL DO NOTHING",
-            )
-            .bind(id)
-            .bind(row.try_get::<Option<uuid::Uuid>, _>("actor_user_id")?)
-            .bind(row.try_get::<String, _>("event_type")?)
-            .bind(row.try_get::<Option<String>, _>("target_type")?)
-            .bind(row.try_get::<Option<String>, _>("target_id")?)
-            .bind(row.try_get::<String, _>("outcome")?)
-            .bind(row.try_get::<Option<uuid::Uuid>, _>("request_id")?)
-            .bind(row.try_get::<serde_json::Value, _>("metadata")?)
-            .execute(&self.audit_pool)
+            let result = async {
+                let mut audit_tx = self.audit_pool.begin().await?;
+                let receipt = sqlx::query_scalar::<_, uuid::Uuid>(
+                    "INSERT INTO app.audit_delivery_receipts (source_outbox_id) \
+                     VALUES ($1) ON CONFLICT DO NOTHING RETURNING source_outbox_id",
+                )
+                .bind(id)
+                .fetch_optional(&mut *audit_tx)
+                .await?;
+
+                if receipt.is_some() {
+                    sqlx::query(
+                        "INSERT INTO app.audit_events \
+                         (source_outbox_id, actor_user_id, action, target_type, target_id, \
+                          outcome, request_id, metadata) \
+                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                    )
+                    .bind(id)
+                    .bind(row.try_get::<Option<uuid::Uuid>, _>("actor_user_id")?)
+                    .bind(row.try_get::<String, _>("event_type")?)
+                    .bind(row.try_get::<Option<String>, _>("target_type")?)
+                    .bind(row.try_get::<Option<String>, _>("target_id")?)
+                    .bind(row.try_get::<String, _>("outcome")?)
+                    .bind(row.try_get::<Option<uuid::Uuid>, _>("request_id")?)
+                    .bind(row.try_get::<serde_json::Value, _>("metadata")?)
+                    .execute(&mut *audit_tx)
+                    .await?;
+                }
+
+                audit_tx.commit().await
+            }
             .await;
 
             match result {
