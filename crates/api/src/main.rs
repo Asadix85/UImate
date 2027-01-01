@@ -135,7 +135,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/openapi.json", get(openapi))
         .with_state(state)
         .nest("/api/v1/auth", auth::router(auth_state))
-        .nest("/api/v1/auth/passkey", passkey_auth::router(passkey_state))
+        .nest("/api/v1/passkey", passkey_auth::router(passkey_state))
         .layer(TraceLayer::new_for_http());
 
     let listener = TcpListener::bind(listen_addr).await?;
@@ -167,7 +167,7 @@ mod tests {
         assert!(paths.contains_key("/api/v1/auth/session/rotate"));
         assert!(paths.contains_key("/api/v1/auth/logout"));
         assert!(paths.contains_key("/api/v1/auth/logout-all"));
-        assert!(paths.contains_key("/api/v1/auth/passkey/authentication/start"));
-        assert!(paths.contains_key("/api/v1/auth/passkey/authentication/finish"));
+        assert!(paths.contains_key("/api/v1/passkey/authentication/start"));
+        assert!(paths.contains_key("/api/v1/passkey/authentication/finish"));
     }
 }
