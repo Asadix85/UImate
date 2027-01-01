@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uimate_application::sessions::SessionTokenIssuer;
 use uimate_infrastructure::{
-    oidc::InstitutionalOidcProvider,
+    oidc::{InstitutionalOidcProvider, OidcExpectedEndpoints},
     oidc_config::{InstitutionSsoConfig, PgInstitutionSsoConfigRepository},
     oidc_transactions::PgOidcTransactionRepository,
     sessions::UuidSessionTokenIssuer,
@@ -276,14 +276,17 @@ async fn build_provider(
     }
     let secret = config.resolve_client_secret()?;
     let allowed_hosts = config.allowed_hosts()?;
+    let expected_endpoints = OidcExpectedEndpoints {
+        authorization_endpoint: &config.authorization_endpoint,
+        token_endpoint: &config.token_endpoint,
+        jwks_uri: &config.jwks_uri,
+    };
     InstitutionalOidcProvider::discover(
         &config.issuer_url,
         &config.client_id,
         &secret,
         &config.redirect_uri,
-        &config.authorization_endpoint,
-        &config.token_endpoint,
-        &config.jwks_uri,
+        &expected_endpoints,
         &allowed_hosts,
     )
     .await
