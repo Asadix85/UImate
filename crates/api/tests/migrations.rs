@@ -3,10 +3,15 @@
 use std::{path::PathBuf, str::FromStr};
 
 use chrono::Duration;
-use sqlx::{Row, postgres::{PgConnectOptions, PgPoolOptions}};
+use sqlx::{
+    Row,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
 use uimate_application::sessions::{SessionError, SessionPolicy, SessionService};
 use uimate_domain::UserId;
-use uimate_infrastructure::sessions::{PgSessionRepository, SystemSessionClock, UuidSessionTokenIssuer};
+use uimate_infrastructure::sessions::{
+    PgSessionRepository, SystemSessionClock, UuidSessionTokenIssuer,
+};
 
 #[tokio::test]
 async fn migrations_apply_to_empty_postgres_database() {
@@ -130,12 +135,10 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .await
         .expect("create user B profile");
 
-    let user_a_id = UserId::from_uuid(
-        uuid::Uuid::parse_str(&user_a).expect("synthetic user A id is a UUID"),
-    );
-    let user_b_id = UserId::from_uuid(
-        uuid::Uuid::parse_str(&user_b).expect("synthetic user B id is a UUID"),
-    );
+    let user_a_id =
+        UserId::from_uuid(uuid::Uuid::parse_str(&user_a).expect("synthetic user A id is a UUID"));
+    let user_b_id =
+        UserId::from_uuid(uuid::Uuid::parse_str(&user_b).expect("synthetic user B id is a UUID"));
 
     // Exercise the real adapter over a direct, non-superuser login rather than
     // relying only on SET ROLE in a superuser-owned test connection.
@@ -162,20 +165,21 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .expect("create session using the runtime role");
     let first_token = first.token().expose().to_owned();
 
-    let stored_hash: Vec<u8> = sqlx::query_scalar(
-        "SELECT token_hash FROM app.user_sessions WHERE id = $1",
-    )
-    .bind(first.id().as_uuid())
-    .fetch_one(&pool)
-    .await
-    .expect("read stored token digest as database owner");
-    let expected_hash: Vec<u8> =
-        sqlx::query_scalar("SELECT sha256(convert_to($1, 'UTF8'))")
-            .bind(&first_token)
+    let stored_hash: Vec<u8> =
+        sqlx::query_scalar("SELECT token_hash FROM app.user_sessions WHERE id = $1")
+            .bind(first.id().as_uuid())
             .fetch_one(&pool)
             .await
-            .expect("compute expected SHA-256 digest in PostgreSQL");
-    assert_eq!(stored_hash, expected_hash, "only the SHA-256 digest is stored");
+            .expect("read stored token digest as database owner");
+    let expected_hash: Vec<u8> = sqlx::query_scalar("SELECT sha256(convert_to($1, 'UTF8'))")
+        .bind(&first_token)
+        .fetch_one(&pool)
+        .await
+        .expect("compute expected SHA-256 digest in PostgreSQL");
+    assert_eq!(
+        stored_hash, expected_hash,
+        "only the SHA-256 digest is stored"
+    );
     assert_ne!(stored_hash.as_slice(), first_token.as_bytes());
 
     let cross_user_rotation = session_service.rotate(user_b_id, &first_token, None).await;
