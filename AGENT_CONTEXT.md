@@ -431,6 +431,7 @@ Implementation branch: `phase-3.4/passkey-and-institutional-oidc`; Draft PR [#13
 ### Phase 3.5 — authenticated session HTTP boundary (2027-01-01)
 
 Implementation branch: `phase-3.5/auth-api-session-boundary`, stacked on Phase 3.4 / Draft PR #13.
+Draft PR [#14](https://github.com/Asadix85/UImate/pull/14) contains this slice and targets `phase-3.4/passkey-and-institutional-oidc`; it must remain stacked behind PR #13.
 
 - [x] Added cookie-backed session guard using the existing database SECURITY DEFINER resolver; only one well-formed host-only session cookie is accepted.
 - [x] Added `GET /api/v1/auth/session`, `POST /api/v1/auth/session/rotate`, `POST /api/v1/auth/logout`, and `POST /api/v1/auth/logout-all`.
