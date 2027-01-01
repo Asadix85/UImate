@@ -41,7 +41,7 @@ pub struct AuthState {
 impl AuthState {
     /// Builds auth state using the ordinary least-privilege application pool.
     ///
-    /// An absent or invalid APP_ORIGIN disables cookie-mutating endpoints rather
+    /// An absent or invalid `APP_ORIGIN` disables cookie-mutating endpoints rather
     /// than silently weakening CSRF protection.
     ///
     /// # Errors
@@ -253,19 +253,19 @@ pub async fn logout(
         return error(StatusCode::FORBIDDEN, "origin_rejected");
     }
 
-    match state
+    if state
         .repository
         .revoke_session(session.principal().user_id(), session.token())
         .await
+        .is_ok()
     {
-        Ok(_) => clear_cookie(StatusCode::NO_CONTENT.into_response()),
-        Err(_) => {
-            tracing::error!("session logout failed");
-            error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "authentication_unavailable",
-            )
-        }
+        clear_cookie(StatusCode::NO_CONTENT.into_response())
+    } else {
+        tracing::error!("session logout failed");
+        error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "authentication_unavailable",
+        )
     }
 }
 
@@ -288,19 +288,19 @@ pub async fn logout_all(
         return error(StatusCode::FORBIDDEN, "origin_rejected");
     }
 
-    match state
+    if state
         .repository
         .revoke_all_sessions(session.principal().user_id())
         .await
+        .is_ok()
     {
-        Ok(_) => clear_cookie(StatusCode::NO_CONTENT.into_response()),
-        Err(_) => {
-            tracing::error!("global session revocation failed");
-            error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "authentication_unavailable",
-            )
-        }
+        clear_cookie(StatusCode::NO_CONTENT.into_response())
+    } else {
+        tracing::error!("global session revocation failed");
+        error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "authentication_unavailable",
+        )
     }
 }
 
