@@ -16,7 +16,6 @@ serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 sha2.workspace = true
-serde_cbor_2.workspace = true
 url.workspace = true
 webauthn-rs.workspace = true
 uimate-application = { path = "../application" }
