@@ -45,7 +45,7 @@ impl TelegramInitDataPolicy {
     /// Creates a policy with bounded age and clock-skew allowances.
     ///
     /// # Errors
-    /// Returns an error when max_age is zero or future skew exceeds one minute.
+    /// Returns an error when `max_age` is zero or future skew exceeds one minute.
     pub fn new(
         max_age: Duration,
         max_future_skew: Duration,
@@ -185,6 +185,7 @@ struct TelegramUser {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Errors that can occur while validating Telegram Mini App `initData`.
 pub enum TelegramInitDataError {
     /// Server-side bot token or verifier setup is invalid.
     InvalidConfiguration,
@@ -221,9 +222,9 @@ fn decode_hex_digest(value: &str) -> Option<[u8; 32]> {
         return None;
     }
     let mut output = [0_u8; 32];
-    for (index, pair) in value.as_bytes().chunks_exact(2).enumerate() {
-        let high = hex_nibble(pair[0])?;
-        let low = hex_nibble(pair[1])?;
+    for (index, [high, low]) in value.as_bytes().as_chunks::<2>().0.iter().copied().enumerate() {
+        let high = hex_nibble(high)?;
+        let low = hex_nibble(low)?;
         output[index] = (high << 4) | low;
     }
     Some(output)
@@ -271,18 +272,24 @@ mod tests {
         let mut signature_mac = Hmac::<Sha256>::new_from_slice(&secret).unwrap();
         signature_mac.update(check.as_bytes());
         let hash = signature_mac.finalize().into_bytes();
-        fields.insert(
-            "hash",
-            hash.iter().map(|byte| format!("{byte:02x}")).collect(),
-        );
+        let mut hash_hex = String::with_capacity(64);
+        for byte in hash {
+            use std::fmt::Write as _;
+            write!(&mut hash_hex, "{byte:02x}").expect("writing to a String cannot fail");
+        }
+        fields.insert("hash", hash_hex);
         form_urlencoded::Serializer::new(String::new())
             .extend_pairs(fields)
             .finish()
     }
 
+    fn fixed_now() -> SystemTime {
+        UNIX_EPOCH + Duration::from_hours(500_000)
+    }
+
     #[test]
     fn accepts_valid_fresh_payload_and_returns_only_stable_identity() {
-        let now = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let now = fixed_now();
         let payload = signed_payload(1_800_000_000);
         let identity = verifier().verify(&payload, now).expect("valid signature");
         assert_eq!(identity.user_id(), 987_654_321);
@@ -291,7 +298,7 @@ mod tests {
 
     #[test]
     fn rejects_tampered_payload() {
-        let now = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let now = fixed_now();
         let payload =
             signed_payload(1_800_000_000).replace("query_id=AAEAAAE", "query_id=attacker");
         assert_eq!(
@@ -302,7 +309,7 @@ mod tests {
 
     #[test]
     fn rejects_expired_payload() {
-        let now = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let now = fixed_now();
         let payload = signed_payload(1_799_999_000);
         assert_eq!(
             verifier().verify(&payload, now),
@@ -312,7 +319,7 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_parameters() {
-        let now = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let now = fixed_now();
         let payload = format!("{}&auth_date=1800000000", signed_payload(1_800_000_000));
         assert_eq!(
             verifier().verify(&payload, now),
@@ -322,7 +329,7 @@ mod tests {
 
     #[test]
     fn rejects_future_timestamp_outside_clock_skew() {
-        let now = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let now = fixed_now();
         let payload = signed_payload(1_800_000_100);
         assert_eq!(
             verifier().verify(&payload, now),
@@ -332,9 +339,9 @@ mod tests {
 
     #[test]
     fn rejects_malformed_hash_and_oversized_payload() {
-        let now = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let now = fixed_now();
         let malformed = signed_payload(1_800_000_000).replace(
-            &signed_payload(1_800_000_000)
+            signed_payload(1_800_000_000)
                 .split("hash=")
                 .nth(1)
                 .expect("signed hash"),
