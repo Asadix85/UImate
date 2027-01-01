@@ -3325,7 +3325,6 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
- "uimate-application",
  "uimate-domain",
  "uimate-infrastructure",
  "utoipa",
