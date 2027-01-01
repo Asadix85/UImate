@@ -4,7 +4,13 @@
 --   -f infra/ops/bootstrap-first-admin.sql
 \set ON_ERROR_STOP on
 BEGIN;
-SET LOCAL ROLE uimate_security_operator;
+DO $
+BEGIN
+    IF current_user <> 'uimate_security_operator' THEN
+        RAISE EXCEPTION 'bootstrap must run as uimate_security_operator';
+    END IF;
+END
+$;
 
 SELECT (
     EXISTS (
