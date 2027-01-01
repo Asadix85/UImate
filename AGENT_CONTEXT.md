@@ -261,7 +261,7 @@ Before reporting completion:
 - No runtime tests, penetration tests, load tests or usability studies were performed.
 - No legacy production/database/deployment changes were made.
 
-### Phase 1 — engineering foundation implemented; final advisory audit pending
+### Phase 1 — completed (2027-01-01)
 
 - [x] Product owner confirmed clean start; no legacy data migration.
 - [x] Dedicated branch created: `phase-1/foundation`.
@@ -274,8 +274,8 @@ Before reporting completion:
 - [x] Cargo.lock and pnpm-lock.yaml generated, committed, and checked with locked/frozen installs.
 - [x] Fresh PostgreSQL migration execution verified in CI.
 - [x] Health/readiness and OpenAPI schema tests pass; structured tracing is wired.
-- [x] CI: Rust fmt, Clippy, Rust tests, frontend build, pnpm audit and Gitleaks pass on the prior baseline commit; locked/frozen rerun passes on the current Phase 1 base.
-- [ ] Rust cargo-audit job on current Phase 1 head is pending.
+- [x] CI: Rust fmt, Clippy, Rust tests, frontend build, pnpm audit, Gitleaks and cargo-audit all pass on Phase 1 head.
+- [x] Rust cargo-audit and Gitleaks Security workflow passed on Phase 1 head `bd8c6d2165f91903a2ae4b8dc16eeb7a1989c543`.
 - [ ] Local Compose startup and browser-based visual/WCAG review remain deferred; no conformance claim is made.
 
 ### Phase 2 — in progress (`phase-2/identity-and-tenant-safety`)
