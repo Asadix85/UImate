@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 use chrono::{DateTime, Utc};
-use sqlx::{FromRow, PgPool, postgres::PgRow, Row};
+use sqlx::{FromRow, PgPool, Row, postgres::PgRow};
 use uimate_application::academic::{AcademicEventDraft, ManualTaskDraft};
 use uimate_domain::UserId;
 use uuid::Uuid;
