@@ -24,10 +24,10 @@ BEGIN
     IF v_user_id IS NULL
         OR p_current_token IS NULL
         OR length(p_current_token) NOT BETWEEN 32 AND 256
-        OR p_current_token !~ '^[A-Za-z0-9]+
+        OR p_current_token !~ '^[A-Za-z0-9]+$'
         OR p_next_token IS NULL
         OR length(p_next_token) NOT BETWEEN 32 AND 256
-        OR p_next_token !~ '^[A-Za-z0-9]+
+        OR p_next_token !~ '^[A-Za-z0-9]+$'
         OR p_expires_at <= statement_timestamp()
         OR p_expires_at > statement_timestamp() + interval '30 days'
         OR (p_device_label IS NOT NULL AND length(p_device_label) > 100)
