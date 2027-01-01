@@ -356,6 +356,7 @@ Implementation branch: `phase-2.2/account-linking-and-security`
 - Phase 4 kickoff/progress: `docs/PHASE_4_KICKOFF.md`, `docs/PHASE_4_PROGRESS_REPORT.md`
 - Phase 5 progress: `docs/PHASE_5_PROGRESS_REPORT.md`
 - Durable outbox/connector foundations: `docs/adr/0009-durable-outbox-and-connector-sync-foundations.md`
+- Canonical academic projections: `docs/adr/0010-academic-core-projections.md`
 - Accepted authentication decision: `docs/adr/0008-passkey-first-and-institutional-sso.md`
 - Privileged DB roles: `docs/security/PHASE_2_PRIVILEGED_DB_ROLES.md`
 - UX journeys and design system: `docs/ux/`
