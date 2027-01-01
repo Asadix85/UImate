@@ -6,18 +6,12 @@
 
 #![forbid(unsafe_code)]
 
-use std::{
-    collections::HashSet,
-    future::Future,
-    io,
-    pin::Pin,
-    time::Duration,
-};
+use std::{collections::HashSet, future::Future, io, pin::Pin, time::Duration};
 
 use openidconnect::{
-    AccessTokenHash, AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce, OAuth2TokenResponse,
-    AsyncHttpClient, HttpRequest, HttpResponse, PkceCodeChallenge, PkceCodeVerifier,
-    RedirectUrl, Scope, TokenResponse,
+    AccessTokenHash, AsyncHttpClient, AuthorizationCode, ClientId, ClientSecret, CsrfToken,
+    HttpRequest, HttpResponse, IssuerUrl, Nonce, OAuth2TokenResponse, PkceCodeChallenge,
+    PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
     core::{CoreAuthenticationFlow, CoreClient, CoreProviderMetadata},
     reqwest,
 };
@@ -130,8 +124,7 @@ impl AllowlistedHttpClient {
 
 impl<'c> AsyncHttpClient<'c> for AllowlistedHttpClient {
     type Error = io::Error;
-    type Future =
-        Pin<Box<dyn Future<Output = Result<HttpResponse, Self::Error>> + Send + 'c>>;
+    type Future = Pin<Box<dyn Future<Output = Result<HttpResponse, Self::Error>> + Send + 'c>>;
 
     fn call(&'c self, request: HttpRequest) -> Self::Future {
         Box::pin(async move {
@@ -223,8 +216,8 @@ impl InstitutionalOidcProvider {
             return Err(OidcProviderError::InvalidConfiguration);
         }
 
-        let redirect_url = Url::parse(redirect_uri)
-            .map_err(|_| OidcProviderError::InvalidConfiguration)?;
+        let redirect_url =
+            Url::parse(redirect_uri).map_err(|_| OidcProviderError::InvalidConfiguration)?;
         if redirect_url.scheme() != "https"
             || redirect_url.host_str().is_none()
             || !redirect_url.username().is_empty()
@@ -353,13 +346,15 @@ impl InstitutionalOidcProvider {
                 }
 
                 Ok(VerifiedOidcIdentity { issuer, subject })
-            }) as Pin<Box<dyn Future<Output = Result<VerifiedOidcIdentity, OidcProviderError>> + Send>>
+            })
+                as Pin<
+                    Box<
+                        dyn Future<Output = Result<VerifiedOidcIdentity, OidcProviderError>> + Send,
+                    >,
+                >
         });
 
-        Ok(Self {
-            start,
-            complete,
-        })
+        Ok(Self { start, complete })
     }
 
     /// Starts the authorization-code flow with state, nonce and PKCE.
@@ -385,12 +380,7 @@ impl InstitutionalOidcProvider {
         pkce_verifier: &str,
         nonce: &str,
     ) -> Result<VerifiedOidcIdentity, OidcProviderError> {
-        (self.complete)(
-            code.to_owned(),
-            pkce_verifier.to_owned(),
-            nonce.to_owned(),
-        )
-        .await
+        (self.complete)(code.to_owned(), pkce_verifier.to_owned(), nonce.to_owned()).await
     }
 }
 
