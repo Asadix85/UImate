@@ -13,3 +13,5 @@ pub mod audit;
 pub mod roles;
 /// PostgreSQL-backed session lifecycle adapter and secure token issuer.
 pub mod sessions;
+/// Durable security-event outbox dispatcher.
+pub mod outbox;
