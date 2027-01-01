@@ -102,9 +102,23 @@ pub struct PasskeyCredentialRecord {
 /// Validated WebAuthn relying-party service.
 pub struct PasskeyProvider {
     webauthn: Webauthn,
+    rp_id: String,
+    origin: Url,
 }
 
 impl PasskeyProvider {
+    /// Returns the configured relying-party identifier.
+    #[must_use]
+    pub fn rp_id(&self) -> &str {
+        &self.rp_id
+    }
+
+    /// Returns the configured WebAuthn origin.
+    #[must_use]
+    pub fn origin(&self) -> &Url {
+        &self.origin
+    }
+
     /// Builds a WebAuthn verifier from fixed server configuration.
     ///
     /// Production origins must use HTTPS. HTTP is accepted only for localhost
@@ -140,7 +154,11 @@ impl PasskeyProvider {
             .build()
             .map_err(|_| PasskeyProviderError::InvalidConfiguration)?;
 
-        Ok(Self { webauthn })
+        Ok(Self {
+            webauthn,
+            rp_id: rp_id.to_owned(),
+            origin,
+        })
     }
 
     /// Starts passkey registration for an already authenticated user.
@@ -225,20 +243,27 @@ impl PasskeyProvider {
         &self,
         state_payload: &Value,
         response: &Value,
-        credential: &mut Passkey,
-    ) -> Result<(), PasskeyProviderError> {
+        credentials: &mut [Passkey],
+    ) -> Result<Vec<u8>, PasskeyProviderError> {
         let state: PasskeyAuthentication = serde_json::from_value(state_payload.clone())
             .map_err(|_| PasskeyProviderError::Serialization)?;
         let response: PublicKeyCredential = serde_json::from_value(response.clone())
             .map_err(|_| PasskeyProviderError::Serialization)?;
         let result = self
             .webauthn
-            .finish_passkey_authentication(&response, &state)
+            .finish_passkey_authentication(&response, &state, credentials)
             .map_err(|_| PasskeyProviderError::CeremonyRejected)?;
-        if credential.update_credential(&result).is_none() {
-            return Err(PasskeyProviderError::CredentialMismatch);
+
+        let mut matched_credential_id = None;
+        for credential in credentials {
+            if credential.update_credential(&result).is_some() {
+                if matched_credential_id.is_some() {
+                    return Err(PasskeyProviderError::CredentialMismatch);
+                }
+                matched_credential_id = Some(credential.cred_id().to_vec());
+            }
         }
-        Ok(())
+        matched_credential_id.ok_or(PasskeyProviderError::CredentialMismatch)
     }
 
     /// Converts a verified credential into its canonical database representation.
