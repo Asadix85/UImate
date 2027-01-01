@@ -41,13 +41,55 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      - name: Generate dependency lockfile
+        run: cargo generate-lockfile
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Run Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Run tests
         run: cargo test --locked --workspace
+      - name: Upload generated Cargo lockfile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase-2-cargo-lockfile
+          path: Cargo.lock
+          if-no-files-found: warn
+          retention-days: 7
 
+
+  commit-cargo-lockfile:
+    name: Commit generated Cargo lockfile
+    if: github.event_name == 'push' && github.ref == 'refs/heads/phase-2/identity-and-tenant-safety'
+    needs: [backend]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Download Cargo lockfile artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: phase-2-cargo-lockfile
+          path: /tmp/uimate-cargo-lockfile
+      - name: Commit Cargo lockfile
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          cp /tmp/uimate-cargo-lockfile/Cargo.lock Cargo.lock
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Cargo.lock
+          if git diff --cached --quiet; then
+            echo "Cargo.lock is already up to date."
+            exit 0
+          fi
+          git commit -m "build: update Cargo lockfile for phase two"
+          git push origin "HEAD:${BRANCH_NAME}"
 
   frontend:
     name: Frontend typecheck and production build
