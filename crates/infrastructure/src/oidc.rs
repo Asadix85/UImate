@@ -16,8 +16,8 @@ use std::{
 
 use openidconnect::{
     AccessTokenHash, AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce, OAuth2TokenResponse,
-    AsyncHttpClient, EndpointMaybeSet, EndpointNotSet, EndpointSet, HttpRequest, HttpResponse,
-    PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
+    AsyncHttpClient, HttpRequest, HttpResponse, PkceCodeChallenge, PkceCodeVerifier,
+    RedirectUrl, Scope, TokenResponse,
     core::{CoreAuthenticationFlow, CoreClient, CoreProviderMetadata},
     reqwest,
 };
@@ -130,9 +130,9 @@ impl AllowlistedHttpClient {
 impl<'c> AsyncHttpClient<'c> for AllowlistedHttpClient {
     type Error = io::Error;
     type Future =
-        Pin<Box<dyn Future<Output = Result<HttpResponse<Vec<u8>>, Self::Error>> + Send + 'c>>;
+        Pin<Box<dyn Future<Output = Result<HttpResponse, Self::Error>> + Send + 'c>>;
 
-    fn call(&'c self, request: HttpRequest<Vec<u8>>) -> Self::Future {
+    fn call(&'c self, request: HttpRequest) -> Self::Future {
         Box::pin(async move {
             let url = Url::parse(&request.uri().to_string()).map_err(io::Error::other)?;
             if !is_trusted_https_url(&url, &self.allowed_hosts) {
@@ -166,7 +166,7 @@ impl<'c> AsyncHttpClient<'c> for AllowlistedHttpClient {
                 body.extend_from_slice(&chunk);
             }
 
-            let mut builder = HttpResponse::builder().status(status);
+            let mut builder = openidconnect::http::Response::<()>::builder().status(status);
             for (name, value) in &headers {
                 builder = builder.header(name, value);
             }
@@ -176,11 +176,19 @@ impl<'c> AsyncHttpClient<'c> for AllowlistedHttpClient {
 }
 
 /// Trusted institutional OpenID Connect client.
+type AuthorizationStarter =
+    dyn Fn() -> Result<OidcAuthorizationStart, OidcProviderError> + Send + Sync;
+type AuthorizationCompleter = dyn Fn(
+        String,
+        String,
+        String,
+    ) -> Pin<Box<dyn Future<Output = Result<VerifiedOidcIdentity, OidcProviderError>> + Send>>
+    + Send
+    + Sync;
+
 pub struct InstitutionalOidcProvider {
-    client: CoreClient<EndpointSet, EndpointNotSet, EndpointNotSet, EndpointNotSet, EndpointSet, EndpointMaybeSet>,
-    http_client: AllowlistedHttpClient,
-    issuer: String,
-    allowed_hosts: HashSet<String>,
+    start: Box<AuthorizationStarter>,
+    complete: Box<AuthorizationCompleter>,
 }
 
 impl InstitutionalOidcProvider {
@@ -255,11 +263,101 @@ impl InstitutionalOidcProvider {
                 .map_err(|_| OidcProviderError::InvalidConfiguration)?,
         );
 
+        let authorize_client = client.clone();
+        let authorize_hosts = allowed_hosts.clone();
+        let start = Box::new(move || {
+            let (pkce_challenge, pkce_verifier) = PkceCodeChallenge::new_random_sha256();
+            let (authorization_url, state, nonce) = authorize_client
+                .authorize_url(
+                    CoreAuthenticationFlow::AuthorizationCode,
+                    CsrfToken::new_random,
+                    Nonce::new_random,
+                )
+                .add_scope(Scope::new("openid".to_owned()))
+                .set_pkce_challenge(pkce_challenge)
+                .url();
+
+            if !is_trusted_https_url(&authorization_url, &authorize_hosts) {
+                return Err(OidcProviderError::DiscoveryFailed);
+            }
+
+            Ok(OidcAuthorizationStart {
+                authorization_url,
+                state_hash: Sha256::digest(state.secret().as_bytes()).to_vec(),
+                nonce_hash: Sha256::digest(nonce.secret().as_bytes()).to_vec(),
+                pkce_verifier: pkce_verifier.secret().to_owned(),
+                nonce: nonce.secret().to_owned(),
+            })
+        });
+
+        let exchange_client = client;
+        let exchange_http_client = http_client;
+        let expected_issuer = issuer.to_owned();
+        let complete = Box::new(move |code: String, pkce_verifier: String, nonce: String| {
+            let client = exchange_client.clone();
+            let http_client = exchange_http_client.clone();
+            let expected_issuer = expected_issuer.clone();
+            Box::pin(async move {
+                if code.is_empty()
+                    || code.len() > 4096
+                    || pkce_verifier.is_empty()
+                    || pkce_verifier.len() > 256
+                    || nonce.is_empty()
+                    || nonce.len() > 256
+                {
+                    return Err(OidcProviderError::InvalidIdentity);
+                }
+
+                let token_response = client
+                    .exchange_code(AuthorizationCode::new(code))
+                    .set_pkce_verifier(PkceCodeVerifier::new(pkce_verifier))
+                    .request_async(&http_client)
+                    .await
+                    .map_err(|_| OidcProviderError::ExchangeFailed)?;
+
+                let id_token = token_response
+                    .extra_fields()
+                    .id_token()
+                    .ok_or(OidcProviderError::InvalidIdentity)?;
+                let nonce = Nonce::new(nonce);
+                let id_token_verifier = client.id_token_verifier();
+                let claims = id_token
+                    .claims(&id_token_verifier, &nonce)
+                    .map_err(|_| OidcProviderError::InvalidIdentity)?;
+
+                if let Some(expected_access_token_hash) = claims.access_token_hash() {
+                    let actual_access_token_hash = AccessTokenHash::from_token(
+                        token_response.access_token(),
+                        id_token
+                            .signing_alg()
+                            .map_err(|_| OidcProviderError::InvalidIdentity)?,
+                        id_token
+                            .signing_key(&id_token_verifier)
+                            .map_err(|_| OidcProviderError::InvalidIdentity)?,
+                    )
+                    .map_err(|_| OidcProviderError::InvalidIdentity)?;
+                    if actual_access_token_hash != *expected_access_token_hash {
+                        return Err(OidcProviderError::InvalidIdentity);
+                    }
+                }
+
+                let issuer = claims.issuer().url().as_str().to_owned();
+                let subject = claims.subject().as_str().to_owned();
+                if issuer != expected_issuer
+                    || subject.is_empty()
+                    || subject.len() > 255
+                    || subject.chars().any(char::is_control)
+                {
+                    return Err(OidcProviderError::InvalidIdentity);
+                }
+
+                Ok(VerifiedOidcIdentity { issuer, subject })
+            }) as Pin<Box<dyn Future<Output = Result<VerifiedOidcIdentity, OidcProviderError>> + Send>>
+        });
+
         Ok(Self {
-            client,
-            http_client,
-            issuer: issuer.to_owned(),
-            allowed_hosts,
+            start,
+            complete,
         })
     }
 
@@ -270,29 +368,7 @@ impl InstitutionalOidcProvider {
     /// # Errors
     /// Returns an error if the provider creates an unsafe or malformed URL.
     pub fn start_authorization(&self) -> Result<OidcAuthorizationStart, OidcProviderError> {
-        let (pkce_challenge, pkce_verifier) = PkceCodeChallenge::new_random_sha256();
-        let (authorization_url, state, nonce) = self
-            .client
-            .authorize_url(
-                CoreAuthenticationFlow::AuthorizationCode,
-                CsrfToken::new_random,
-                Nonce::new_random,
-            )
-            .add_scope(Scope::new("openid".to_owned()))
-            .set_pkce_challenge(pkce_challenge)
-            .url();
-
-        if !is_trusted_https_url(&authorization_url, &self.allowed_hosts) {
-            return Err(OidcProviderError::DiscoveryFailed);
-        }
-
-        Ok(OidcAuthorizationStart {
-            authorization_url,
-            state_hash: Sha256::digest(state.secret().as_bytes()).to_vec(),
-            nonce_hash: Sha256::digest(nonce.secret().as_bytes()).to_vec(),
-            pkce_verifier: pkce_verifier.secret().to_owned(),
-            nonce: nonce.secret().to_owned(),
-        })
+        (self.start)()
     }
 
     /// Exchanges a one-time authorization code and verifies the ID token.
@@ -308,61 +384,12 @@ impl InstitutionalOidcProvider {
         pkce_verifier: &str,
         nonce: &str,
     ) -> Result<VerifiedOidcIdentity, OidcProviderError> {
-        if code.is_empty()
-            || code.len() > 4096
-            || pkce_verifier.is_empty()
-            || pkce_verifier.len() > 256
-            || nonce.is_empty()
-            || nonce.len() > 256
-        {
-            return Err(OidcProviderError::InvalidIdentity);
-        }
-
-        let token_response = self
-            .client
-            .exchange_code(AuthorizationCode::new(code.to_owned()))
-            .set_pkce_verifier(PkceCodeVerifier::new(pkce_verifier.to_owned()))
-            .request_async(&self.http_client)
-            .await
-            .map_err(|_| OidcProviderError::ExchangeFailed)?;
-
-        let id_token = token_response
-            .extra_fields()
-            .id_token()
-            .ok_or(OidcProviderError::InvalidIdentity)?;
-        let nonce = Nonce::new(nonce.to_owned());
-        let id_token_verifier = self.client.id_token_verifier();
-        let claims = id_token
-            .claims(&id_token_verifier, &nonce)
-            .map_err(|_| OidcProviderError::InvalidIdentity)?;
-
-        if let Some(expected_access_token_hash) = claims.access_token_hash() {
-            let actual_access_token_hash = AccessTokenHash::from_token(
-                token_response.access_token(),
-                id_token
-                    .signing_alg()
-                    .map_err(|_| OidcProviderError::InvalidIdentity)?,
-                id_token
-                    .signing_key(&id_token_verifier)
-                    .map_err(|_| OidcProviderError::InvalidIdentity)?,
-            )
-            .map_err(|_| OidcProviderError::InvalidIdentity)?;
-            if actual_access_token_hash != *expected_access_token_hash {
-                return Err(OidcProviderError::InvalidIdentity);
-            }
-        }
-
-        let issuer = claims.issuer().url().as_str().to_owned();
-        let subject = claims.subject().as_str().to_owned();
-        if issuer != self.issuer
-            || subject.is_empty()
-            || subject.len() > 255
-            || subject.chars().any(char::is_control)
-        {
-            return Err(OidcProviderError::InvalidIdentity);
-        }
-
-        Ok(VerifiedOidcIdentity { issuer, subject })
+        (self.complete)(
+            code.to_owned(),
+            pkce_verifier.to_owned(),
+            nonce.to_owned(),
+        )
+        .await
     }
 }
 
