@@ -226,6 +226,16 @@ CREATE POLICY sync_checkpoints_update_self ON app.sync_checkpoints
     FOR UPDATE USING (user_id = app.current_user_id())
     WITH CHECK (user_id = app.current_user_id());
 
+ALTER TABLE app.connector_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.connector_records FORCE ROW LEVEL SECURITY;
+CREATE POLICY connector_records_select_self ON app.connector_records
+    FOR SELECT USING (user_id = app.current_user_id());
+CREATE POLICY connector_records_insert_self ON app.connector_records
+    FOR INSERT WITH CHECK (user_id = app.current_user_id());
+CREATE POLICY connector_records_update_self ON app.connector_records
+    FOR UPDATE USING (user_id = app.current_user_id())
+    WITH CHECK (user_id = app.current_user_id());
+
 REVOKE ALL ON app.security_event_outbox, app.durable_jobs, app.institutions,
     app.connector_configs, app.user_connector_accounts, app.sync_runs,
-    app.sync_checkpoints FROM PUBLIC;
+    app.sync_checkpoints, app.connector_records FROM PUBLIC;
