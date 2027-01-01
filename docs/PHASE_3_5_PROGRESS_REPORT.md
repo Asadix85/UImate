@@ -31,13 +31,16 @@ Expose the existing server-side session lifecycle through a narrow Axum boundary
 - [x] Added PostgreSQL integration coverage for activity refresh, idle-expiry rejection and prevention of reviving/rotating idle-expired sessions.
 - Device-management UI, short-lived shared-device sessions and operational policy tuning remain outstanding.
 - [x] Passkey registration, successful authentication and credential revocation now append sanitized security outbox events in the same transaction as credential/challenge updates.
+- [x] Account-link challenge creation, successful linking, duplicate-identity rejection, successful unlink and last-identity unlink denial now append sanitized outbox events transactionally; provider subjects and challenge proofs are excluded from metadata.
+- [x] OIDC transaction creation, single-use consumption and protocol-secret rejection now append outbox events atomically with transaction state changes; state, nonce and PKCE verifier remain absent from event metadata.
+- [x] PostgreSQL coverage verifies OIDC encrypted-at-rest protocol secrets, single-use consumption, replay rejection and corresponding audit events.
 - [x] PostgreSQL integration coverage verifies passkey revocation through the non-superuser RLS role and checks the corresponding outbox event.
 - [x] Session creation, rotation, single-session revocation and revoke-all now append sanitized lifecycle events to `app.security_event_outbox` in the same PostgreSQL transaction as the session mutation; a failed event insert rolls back the session change.
 - [x] Event metadata contains only session identifiers and a device-label-presence flag; raw session tokens and device-label contents are never copied into the outbox.
 - [x] Runtime role provisioning grants INSERT-only access to `app.security_event_outbox`; the application role receives no SELECT/UPDATE/DELETE privileges on that table.
 - [x] PostgreSQL integration coverage asserts created/rotated/revoked event counts and verifies the issued session token is absent from outbox metadata.
 - [x] Existing non-superuser PostgreSQL session integration coverage still proves SHA-256-only token storage, cross-user rotation denial, exactly-one-winner concurrent rotation, predecessor invalidation, logout and revoke-all.
-- [x] Latest head `2f9b7643a84692a1f4cdfeca1dda7f7ac4504834` passed [CI 53193706658](https://github.com/Asadix85/UImate/actions/runs/53193706658) and [Security 53193706661](https://github.com/Asadix85/UImate/actions/runs/53193706661). CI includes formatting, Clippy with warnings denied, workspace tests, PostgreSQL integration tests, frontend typecheck/build and production dependency audit.
+- [x] Latest head `1b91d2e5304b9cbba8989b145e4fe79ec35a3ff4` passed [CI 53195795924](https://github.com/Asadix85/UImate/actions/runs/53195795924) and [Security 53195795887](https://github.com/Asadix85/UImate/actions/runs/53195795887). CI includes formatting, Clippy with warnings denied, workspace tests, PostgreSQL integration tests, frontend typecheck/build and production dependency audit.
 - Dedicated PostgreSQL integration tests for Passkey repository transactions and OIDC transaction consume/encryption are still outstanding from Phase 3.4.
 
 ## Verification
