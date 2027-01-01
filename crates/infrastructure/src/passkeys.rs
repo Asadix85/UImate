@@ -298,7 +298,7 @@ impl PasskeyProvider {
             .ok_or(PasskeyProviderError::Serialization)?;
 
         Ok(PasskeyCredentialRecord {
-            credential_id: credential.cred_id().to_vec(),
+            credential_id: credential.cred_id().clone(),
             sign_count,
             transports,
             backup_eligible,
