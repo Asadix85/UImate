@@ -179,7 +179,7 @@ impl PgAcademicRepository {
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true) RETURNING id",
         )
         .bind(user_id.as_uuid())
-        .bind(draft.course_id().map(|course| course.as_uuid()))
+        .bind(draft.course_id().map(CourseId::as_uuid))
         .bind(draft.event_type().as_str())
         .bind(draft.title())
         .bind(draft.description())
