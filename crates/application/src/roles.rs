@@ -7,13 +7,19 @@ use uimate_domain::UserId;
 
 /// Roles that may be granted by an already-authorized administrator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PrivilegedRole { SupportAgent, Admin }
+pub enum PrivilegedRole {
+    SupportAgent,
+    Admin,
+}
 
 impl PrivilegedRole {
     /// Returns the stable database representation.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
-        match self { Self::SupportAgent => "support_agent", Self::Admin => "admin" }
+        match self {
+            Self::SupportAgent => "support_agent",
+            Self::Admin => "admin",
+        }
     }
 }
 
@@ -40,12 +46,18 @@ pub enum RoleChangeOutcome {
 pub trait RoleAssignmentRepository: Send + Sync {
     /// Grants a role after verifying the actor is an active administrator.
     fn grant<'a>(
-        &'a self, actor: UserId, target: UserId, role: PrivilegedRole,
+        &'a self,
+        actor: UserId,
+        target: UserId,
+        role: PrivilegedRole,
     ) -> impl Future<Output = Result<RoleChangeOutcome, RoleRepositoryError>> + Send + 'a;
 
     /// Revokes a role after verifying the actor is an active administrator.
     fn revoke<'a>(
-        &'a self, actor: UserId, target: UserId, role: PrivilegedRole,
+        &'a self,
+        actor: UserId,
+        target: UserId,
+        role: PrivilegedRole,
     ) -> impl Future<Output = Result<RoleChangeOutcome, RoleRepositoryError>> + Send + 'a;
 }
 
@@ -61,19 +73,26 @@ impl fmt::Display for RoleRepositoryError {
 impl std::error::Error for RoleRepositoryError {}
 
 /// Coordinates administrator-only role changes.
-pub struct RoleManagementService<R> { repository: R }
+pub struct RoleManagementService<R> {
+    repository: R,
+}
 
 impl<R: RoleAssignmentRepository> RoleManagementService<R> {
     /// Creates a role service backed by a dedicated security-operator repository.
     #[must_use]
-    pub const fn new(repository: R) -> Self { Self { repository } }
+    pub const fn new(repository: R) -> Self {
+        Self { repository }
+    }
 
     /// Grants a role. Actor identity must come from authenticated server context.
     ///
     /// # Errors
     /// Returns an error when the security repository fails.
     pub async fn grant(
-        &self, actor: UserId, target: UserId, role: PrivilegedRole,
+        &self,
+        actor: UserId,
+        target: UserId,
+        role: PrivilegedRole,
     ) -> Result<RoleChangeOutcome, RoleRepositoryError> {
         self.repository.grant(actor, target, role).await
     }
@@ -83,7 +102,10 @@ impl<R: RoleAssignmentRepository> RoleManagementService<R> {
     /// # Errors
     /// Returns an error when the security repository fails.
     pub async fn revoke(
-        &self, actor: UserId, target: UserId, role: PrivilegedRole,
+        &self,
+        actor: UserId,
+        target: UserId,
+        role: PrivilegedRole,
     ) -> Result<RoleChangeOutcome, RoleRepositoryError> {
         self.repository.revoke(actor, target, role).await
     }

@@ -9,7 +9,7 @@
 pub mod account_links;
 /// Dedicated append-only PostgreSQL audit writer.
 pub mod audit;
-/// PostgreSQL-backed session lifecycle adapter and secure token issuer.
-pub mod sessions;
 /// Dedicated privileged PostgreSQL role-management adapter.
 pub mod roles;
+/// PostgreSQL-backed session lifecycle adapter and secure token issuer.
+pub mod sessions;
