@@ -20,16 +20,27 @@ impl std::error::Error for InstitutionSsoConfigError {}
 /// Enabled, server-managed OIDC configuration. Client secrets are references only.
 #[derive(Clone)]
 pub struct InstitutionSsoConfig {
+    /// Stable SSO configuration identifier.
     pub id: Uuid,
+    /// Public institution slug used to start sign-in.
     pub institution_slug: String,
+    /// Exact configured OIDC issuer URL.
     pub issuer_url: String,
+    /// OAuth client identifier registered with the institution.
     pub client_id: String,
+    /// Secret-manager reference for the OAuth client secret.
     pub client_secret_ref: String,
+    /// Expected authorization endpoint from discovery metadata.
     pub authorization_endpoint: String,
+    /// Expected token endpoint from discovery metadata.
     pub token_endpoint: String,
+    /// Expected JWKS endpoint from discovery metadata.
     pub jwks_uri: String,
+    /// Exact callback URL registered with the institution.
     pub redirect_uri: String,
+    /// Configured audiences; current sign-in accepts only the client ID.
     pub allowed_audiences: Vec<String>,
+    /// Monotonic version for cache invalidation and audit context.
     pub config_version: i32,
 }
 
