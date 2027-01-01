@@ -75,6 +75,14 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         .execute(&mut *transaction)
         .await
         .expect("grant runtime access to resolver");
+    sqlx::query("REVOKE ALL ON FUNCTION app.current_user_id() FROM PUBLIC")
+        .execute(&mut *transaction)
+        .await
+        .expect("remove public RLS context helper access");
+    sqlx::query("GRANT EXECUTE ON FUNCTION app.current_user_id() TO uimate_runtime")
+        .execute(&mut *transaction)
+        .await
+        .expect("grant runtime RLS context helper access");
 
     let active_user = Uuid::new_v4();
     let suspended_user = Uuid::new_v4();
