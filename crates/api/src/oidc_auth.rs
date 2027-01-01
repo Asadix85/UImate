@@ -7,24 +7,29 @@ use std::{env, fmt};
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
-    http::{HeaderValue, StatusCode, header::SET_COOKIE},
+    http::{HeaderMap, HeaderValue, StatusCode, header::{COOKIE, ORIGIN, SET_COOKIE}},
     response::{IntoResponse, Redirect, Response},
-    routing::get,
+    routing::{get, post},
 };
 use chrono::{Duration, Utc};
 use serde::Deserialize;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
-use uimate_application::sessions::SessionTokenIssuer;
+use uimate_application::{
+    account_links::CompleteLinkOutcome,
+    sessions::{SessionRepository, SessionTokenIssuer},
+};
 use uimate_infrastructure::{
     oidc::{InstitutionalOidcProvider, OidcExpectedEndpoints},
     oidc_config::{InstitutionSsoConfig, PgInstitutionSsoConfigRepository},
+    account_links::PgAccountLinkRepository,
     oidc_transactions::PgOidcTransactionRepository,
-    sessions::UuidSessionTokenIssuer,
+    sessions::{PgSessionRepository, UuidSessionTokenIssuer},
 };
 use url::Url;
 use utoipa::{IntoParams, ToSchema};
+use uimate_domain::UserId;
 use uuid::Uuid;
 
 const SESSION_COOKIE_NAME: &str = "__Host-uimate_session";
@@ -36,6 +41,7 @@ pub struct OidcAuthState {
     pool: PgPool,
     callback_url: Option<String>,
     protocol_key: Option<[u8; 32]>,
+    expected_origin: Option<String>,
 }
 
 impl OidcAuthState {
@@ -47,7 +53,10 @@ impl OidcAuthState {
     ///
     /// # Errors
     /// Returns an error for partial or malformed OIDC runtime configuration.
-    pub fn from_env(pool: PgPool) -> Result<Self, OidcAuthConfigError> {
+    pub fn from_env(
+        pool: PgPool,
+        app_origin: Option<&str>,
+    ) -> Result<Self, OidcAuthConfigError> {
         let callback_url = env::var("UIMATE_OIDC_CALLBACK_URL").ok();
         let protocol_key = env::var("UIMATE_OIDC_PROTOCOL_KEY_HEX").ok();
         let (callback_url, protocol_key) = match (callback_url, protocol_key) {
@@ -59,10 +68,14 @@ impl OidcAuthState {
             }
             _ => return Err(OidcAuthConfigError),
         };
+        let expected_origin = app_origin
+            .map(|origin| normalize_origin(origin).ok_or(OidcAuthConfigError))
+            .transpose()?;
         Ok(Self {
             pool,
             callback_url,
             protocol_key,
+            expected_origin,
         })
     }
 
@@ -107,6 +120,13 @@ pub struct OidcCallbackQuery {
     pub error: Option<String>,
 }
 
+/// Authorization URL returned when linking an institution account.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct OidcLinkStartResponse {
+    /// Provider authorization URL; the browser should navigate to this URL.
+    pub authorization_url: String,
+}
+
 /// Generic OIDC failure response.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct OidcAuthErrorResponse {
@@ -128,6 +148,7 @@ fn failure(status: StatusCode, code: &'static str) -> Response {
 pub fn router(state: OidcAuthState) -> Router {
     Router::new()
         .route("/{institution_slug}/start", get(start_sign_in))
+        .route("/{institution_slug}/link/start", post(start_link))
         .route("/callback", get(callback))
         .with_state(state)
 }
@@ -188,6 +209,78 @@ pub async fn start_sign_in(
 }
 
 #[utoipa::path(
+    post,
+    path = "/api/v1/oidc/{institution_slug}/link/start",
+    params(("institution_slug" = String, Path, description = "Institution slug")),
+    responses(
+        (status = 200, description = "Authorization URL for linking the current account", body = OidcLinkStartResponse),
+        (status = 401, description = "A valid current session is required", body = OidcAuthErrorResponse),
+        (status = 403, description = "Request origin rejected", body = OidcAuthErrorResponse),
+        (status = 404, description = "Institution SSO is not enabled", body = OidcAuthErrorResponse),
+        (status = 503, description = "OIDC linking is unavailable", body = OidcAuthErrorResponse)
+    )
+)]
+pub async fn start_link(
+    State(state): State<OidcAuthState>,
+    Path(institution_slug): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if !origin_is_allowed(&headers, state.expected_origin.as_deref()) {
+        return failure(StatusCode::FORBIDDEN, "origin_rejected");
+    }
+    let Some(callback_url) = state.callback_url.as_deref() else {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
+    };
+    let Some(token) = read_session_cookie(&headers) else {
+        return failure(StatusCode::UNAUTHORIZED, "unauthenticated");
+    };
+    let sessions = PgSessionRepository::new(state.pool.clone());
+    let principal = match sessions.resolve_session(&token).await {
+        Ok(Some(principal)) => principal,
+        _ => return failure(StatusCode::UNAUTHORIZED, "unauthenticated"),
+    };
+    let Ok((configs, transactions)) = state.repositories() else {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
+    };
+    let config = match configs.by_institution_slug(&institution_slug).await {
+        Ok(Some(config)) => config,
+        Ok(None) => return failure(StatusCode::NOT_FOUND, "institution_sso_unavailable"),
+        Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable"),
+    };
+    let Ok(provider) = build_provider(&config, callback_url).await else {
+        tracing::error!(sso_config_id = %config.id, "institution OIDC link configuration rejected");
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
+    };
+    let Ok(start) = provider.start_authorization() else {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
+    };
+    if transactions
+        .create(
+            config.id,
+            Some(principal.user_id().as_uuid()),
+            &start,
+            callback_url,
+            Utc::now() + Duration::minutes(5),
+        )
+        .await
+        .is_err()
+    {
+        tracing::error!(sso_config_id = %config.id, "OIDC link transaction creation failed");
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
+    }
+
+    let mut response = (StatusCode::OK, Json(OidcLinkStartResponse {
+        authorization_url: start.authorization_url.to_string(),
+    }))
+    .into_response();
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store"),
+    );
+    response
+}
+
+#[utoipa::path(
     get,
     path = "/api/v1/oidc/callback",
     params(OidcCallbackQuery),
@@ -201,6 +294,7 @@ pub async fn start_sign_in(
 pub async fn callback(
     State(state): State<OidcAuthState>,
     Query(query): Query<OidcCallbackQuery>,
+    headers: HeaderMap,
 ) -> Response {
     let Some(callback_url) = state.callback_url.as_deref() else {
         return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
@@ -219,7 +313,7 @@ pub async fn callback(
         Ok(Some(grant)) => grant,
         _ => return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected"),
     };
-    if query.error.is_some() || grant.user_id.is_some() {
+    if query.error.is_some() {
         return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected");
     }
     let Some(code) = query.code.as_deref() else {
@@ -246,6 +340,43 @@ pub async fn callback(
     };
 
     let provider_key = provider_key_for_issuer(identity.issuer());
+    if let Some(link_user_uuid) = grant.user_id {
+        let Some(session_token) = read_session_cookie(&headers) else {
+            return failure(StatusCode::UNAUTHORIZED, "unauthenticated");
+        };
+        let sessions = PgSessionRepository::new(state.pool.clone());
+        let principal = match sessions.resolve_session(&session_token).await {
+            Ok(Some(principal)) if principal.user_id().as_uuid() == link_user_uuid => principal,
+            _ => return failure(StatusCode::UNAUTHORIZED, "unauthenticated"),
+        };
+        let account_links = PgAccountLinkRepository::new(state.pool.clone());
+        let outcome = account_links
+            .link_oidc_identity(
+                UserId::from_uuid(link_user_uuid),
+                grant.id,
+                grant.sso_config_id,
+                &provider_key,
+                &identity,
+                Utc::now(),
+            )
+            .await;
+        return match outcome {
+            Ok(CompleteLinkOutcome::Linked(_)
+            | CompleteLinkOutcome::IdentityAlreadyLinked) => {
+                let _ = principal;
+                let mut response = StatusCode::NO_CONTENT.into_response();
+                response.headers_mut().insert(
+                    axum::http::header::CACHE_CONTROL,
+                    HeaderValue::from_static("no-store"),
+                );
+                response
+            }
+            Ok(CompleteLinkOutcome::InactiveUser | CompleteLinkOutcome::InvalidChallenge) => {
+                failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected")
+            }
+            Err(_) => failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable"),
+        };
+    }
     let token = UuidSessionTokenIssuer.issue();
     let expires_at = Utc::now() + Duration::days(30);
     let issued = sqlx::query_as::<_, (Uuid, Uuid)>(
@@ -320,6 +451,56 @@ fn normalize_callback_url(value: &str) -> Option<String> {
         return None;
     }
     Some(parsed.as_str().trim_end_matches('/').to_owned())
+}
+
+fn origin_is_allowed(headers: &HeaderMap, expected_origin: Option<&str>) -> bool {
+    let (Some(expected), Some(actual)) = (
+        expected_origin,
+        headers.get(ORIGIN).and_then(|value| value.to_str().ok()),
+    ) else {
+        return false;
+    };
+    actual == expected
+}
+
+fn normalize_origin(value: &str) -> Option<String> {
+    let parsed = Url::parse(value).ok()?;
+    let local_development = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    if (parsed.scheme() != "https" && !(parsed.scheme() == "http" && local_development))
+        || parsed.host_str().is_none()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || (parsed.path() != "/" && !parsed.path().is_empty())
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+    {
+        return None;
+    }
+    Some(parsed.origin().ascii_serialization())
+}
+
+fn read_session_cookie(headers: &HeaderMap) -> Option<String> {
+    let mut token = None;
+    for header in headers.get_all(COOKIE) {
+        let value = header.to_str().ok()?;
+        for pair in value.split(';') {
+            let Some((name, value)) = pair.trim().split_once('=') else {
+                continue;
+            };
+            if name != SESSION_COOKIE_NAME {
+                continue;
+            }
+            if token.is_some()
+                || value.is_empty()
+                || value.len() > 256
+                || !value.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            {
+                return None;
+            }
+            token = Some(value.to_owned());
+        }
+    }
+    token
 }
 
 fn provider_key_for_issuer(issuer: &str) -> String {
