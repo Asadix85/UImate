@@ -12,6 +12,8 @@ use uimate_application::account_links::{
 use uimate_domain::{ExternalIdentityId, ProviderKey, UserId};
 use uuid::Uuid;
 
+use crate::oidc::VerifiedOidcIdentity;
+
 /// PostgreSQL-backed account-link repository.
 #[derive(Clone)]
 pub struct PgAccountLinkRepository {
@@ -23,6 +25,105 @@ impl PgAccountLinkRepository {
     #[must_use]
     pub const fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// Links a cryptographically verified OIDC identity to the current user.
+    ///
+    /// The consumed OIDC transaction must have been created for this same user
+    /// and SSO configuration. A second completion cannot reuse the transaction.
+    ///
+    /// # Errors
+    /// Returns an opaque persistence failure.
+    pub async fn link_oidc_identity(
+        &self,
+        user_id: UserId,
+        transaction_id: Uuid,
+        sso_config_id: Uuid,
+        provider: &str,
+        identity: &VerifiedOidcIdentity,
+        verified_at: DateTime<Utc>,
+    ) -> Result<CompleteLinkOutcome, AccountLinkRepositoryError> {
+        if provider.len() < 2
+            || provider.len() > 64
+            || !provider
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"._-".contains(&byte))
+        {
+            return Ok(CompleteLinkOutcome::InvalidChallenge);
+        }
+
+        let mut tx = self.pool.begin().await.map_err(storage_error)?;
+        Self::set_user_context(&mut tx, user_id).await?;
+        if !Self::lock_active_user(&mut tx, user_id).await? {
+            tx.commit().await.map_err(storage_error)?;
+            return Ok(CompleteLinkOutcome::InactiveUser);
+        }
+
+        let consumed = sqlx::query_scalar::<_, Uuid>(
+            "UPDATE app.oidc_auth_transactions SET identity_linked_at = statement_timestamp() \
+             WHERE id = $1 AND sso_config_id = $2 AND user_id = $3 \
+               AND consumed_at IS NOT NULL AND identity_linked_at IS NULL \
+             RETURNING id",
+        )
+        .bind(transaction_id)
+        .bind(sso_config_id)
+        .bind(user_id.as_uuid())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(storage_error)?;
+        let Some(transaction_id) = consumed else {
+            tx.commit().await.map_err(storage_error)?;
+            return Ok(CompleteLinkOutcome::InvalidChallenge);
+        };
+
+        let linked = sqlx::query_scalar::<_, Uuid>(
+            "INSERT INTO app.external_identities \
+             (user_id, provider, provider_subject, verified_at) \
+             VALUES ($1, $2, $3, $4) \
+             ON CONFLICT DO NOTHING RETURNING id",
+        )
+        .bind(user_id.as_uuid())
+        .bind(provider)
+        .bind(identity.subject())
+        .bind(verified_at)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(storage_error)?;
+
+        let outcome = if let Some(identity_id) = linked {
+            append_security_event(
+                &mut tx,
+                user_id,
+                SecurityEvent {
+                    event_type: "oidc.identity_linked",
+                    target_type: "external_identity",
+                    target_id: Some(identity_id),
+                    outcome: "success",
+                    dedupe_key: format!("oidc.identity_linked:{transaction_id}"),
+                    metadata: json!({"provider": provider}),
+                },
+            )
+            .await?;
+            CompleteLinkOutcome::Linked(ExternalIdentityId::from_uuid(identity_id))
+        } else {
+            append_security_event(
+                &mut tx,
+                user_id,
+                SecurityEvent {
+                    event_type: "oidc.identity_link_rejected",
+                    target_type: "oidc_auth_transaction",
+                    target_id: Some(transaction_id),
+                    outcome: "denied",
+                    dedupe_key: format!("oidc.identity_link_rejected:{transaction_id}"),
+                    metadata: json!({"provider": provider, "reason": "identity_already_linked"}),
+                },
+            )
+            .await?;
+            CompleteLinkOutcome::IdentityAlreadyLinked
+        };
+
+        tx.commit().await.map_err(storage_error)?;
+        Ok(outcome)
     }
 
     async fn set_user_context(
