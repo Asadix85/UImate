@@ -675,6 +675,18 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
             .expect("duplicate provider identity is handled"),
         CompleteLinkOutcome::IdentityAlreadyLinked,
     );
+    assert_eq!(
+        link_service
+            .complete(
+                user_b,
+                &telegram,
+                &duplicate_secret,
+                &format!("verified:{duplicate_secret}"),
+            )
+            .await
+            .expect("duplicate-identity challenge was consumed"),
+        CompleteLinkOutcome::InvalidChallenge,
+    );
 
     assert!(matches!(
         link_service
