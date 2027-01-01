@@ -1,5 +1,7 @@
 # Phase 3 kickoff — Authentication and verified account linking
 
+Branch: `phase-3/authentication-and-provider-proof` (created from the Phase 2.2 implementation head).
+
 ## Entry state
 
 Phase 2 establishes the identity and tenant-safety substrate:
