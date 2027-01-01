@@ -42,18 +42,13 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
-      - name: Resolve dependencies (temporary diagnosis)
-        run: cargo check --workspace --all-targets
-      - name: Show generated lockfile delta
-        if: always()
-        run: git diff -- Cargo.lock
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Run Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Run tests
         # PostgreSQL integration tests share one disposable database and migration ledger.
-        run: cargo test --workspace -- --test-threads=1
+        run: cargo test --locked --workspace -- --test-threads=1
 
   frontend:
     name: Frontend typecheck and production build
