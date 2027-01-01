@@ -42,7 +42,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tick.tick().await;
         match dispatcher.dispatch_once(32).await {
             Ok(summary) if summary.delivered > 0 || summary.failed > 0 => {
-                info!(delivered = summary.delivered, failed = summary.failed, "outbox batch processed");
+                info!(
+                    delivered = summary.delivered,
+                    failed = summary.failed,
+                    "outbox batch processed"
+                );
             }
             Ok(_) => {}
             Err(_) => error!("outbox database operation failed; retrying on next tick"),
