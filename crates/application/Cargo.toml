@@ -6,5 +6,9 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[dependencies]
+chrono.workspace = true
+uimate-domain = { path = "../domain" }
+
 [lints]
 workspace = true
