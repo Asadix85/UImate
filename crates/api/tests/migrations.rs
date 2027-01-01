@@ -411,6 +411,7 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
 struct TestProviderVerifier;
 
 impl ProviderProofVerifier for TestProviderVerifier {
+    #[allow(clippy::unused_async)]
     async fn verify(
         &self,
         _provider: &ProviderKey,
