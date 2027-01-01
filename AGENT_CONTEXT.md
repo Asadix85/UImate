@@ -293,7 +293,7 @@ Before reporting completion:
 - [x] Verify the session lifecycle slice in CI; add PostgreSQL integration coverage for a direct non-superuser runtime login, digest-only storage, cross-user denial, concurrent rotation, logout/revoke-all and suspended-user denial.
 - [ ] Implement account-link challenge creation/consumption and replay/concurrency tests.
 - CI at PR run `53154734183` passed Rust formatting, Clippy, migration/RLS tests, frozen frontend install/build and pnpm audit; Security run `53154734243` passed Gitleaks and cargo-audit.
-- Session lifecycle branch: `phase-2.1/session-lifecycle`; Draft PR [#4](https://github.com/Asadix85/UImate/pull/4). CI run [53158076522](https://github.com/Asadix85/UImate/actions/runs/53158076522) and Security run [53158076537](https://github.com/Asadix85/UImate/actions/runs/53158076537) passed.
+- Session lifecycle branch: `phase-2.1/session-lifecycle`; Draft PR [#4](https://github.com/Asadix85/UImate/pull/4). CI run [53158254757](https://github.com/Asadix85/UImate/actions/runs/53158254757) and Security run [53158254735](https://github.com/Asadix85/UImate/actions/runs/53158254735) passed.
 - Authentication provider, recovery, exact session lifetime and support access remain product-owner decisions. No sign-in method or production TTL has been selected.
 
 ## 13. Authoritative project documents
