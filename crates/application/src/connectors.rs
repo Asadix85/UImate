@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use std::{fmt, future::Future};
+use std::{collections::HashSet, fmt, future::Future};
 
 use serde_json::Value;
 use uuid::Uuid;
@@ -243,6 +243,13 @@ impl ConnectorPage {
         maximum_records: usize,
     ) -> Result<Self, ConnectorContractError> {
         if records.len() > maximum_records || (has_more && next_cursor.is_none()) {
+            return Err(ConnectorContractError::InvalidPage);
+        }
+        let mut unique_ids = HashSet::with_capacity(records.len());
+        if records
+            .iter()
+            .any(|record| !unique_ids.insert((record.resource(), record.external_id().to_owned())))
+        {
             return Err(ConnectorContractError::InvalidPage);
         }
         Ok(Self {
