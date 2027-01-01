@@ -3,7 +3,7 @@
 > **Read this file first before making any change to this repository.**
 >
 > Last updated: 2027-01-01  
-> Status: Phase 2 implementation complete; review and Phase 3 product decisions pending  
+> Status: Phase 2 implementation complete; Phase 3 authentication direction accepted; implementation kickoff  
 > Product owner decisions in this file are authoritative unless superseded by a newer accepted ADR.
 
 ## 1. Mission
@@ -303,11 +303,23 @@ Implementation branch: `phase-2.2/account-linking-and-security`
 - Session/account-link audit event delivery is not yet wired. A transactional audit outbox/dispatcher is a Phase 3 prerequisite before production auth rollout.
 - Identity HTTP endpoints remain deferred until primary sign-in, recovery, session policy, first institution and Telegram's role are approved.
 
-### Phase 3 — kickoff prepared, implementation gated
+### Phase 3 — authentication direction accepted; implementation kickoff
 
 - Kickoff plan: `docs/PHASE_3_KICKOFF.md`.
-- Branch is to be cut from the reviewed Phase 2.2 head only; do not start authentication endpoint implementation until product decisions are recorded in ADRs.
-- First Phase 3 work: approve primary-auth/recovery/session/institution decisions, add transactional audit outbox/dispatcher, then implement selected server-side authentication and concrete provider verifiers.
+- Accepted decision: `docs/adr/0008-passkey-first-and-institutional-sso.md`.
+- Kickoff branch: `phase-3/authentication-and-provider-proof`.
+- **Passkey-first + institutional SSO** is the approved authentication direction.
+- WebAuthn passkeys are the default first-class authenticator; institutional SSO is an additional option where configured.
+- OIDC is the first federation protocol. Add SAML only when a named institution requires it.
+- No password login in the initial release; no automatic account merge by email.
+- Telegram is an optional linked channel/Mini App context, not a primary authenticator.
+- Recovery codes are single-use and stored as hashes; fresh bound institutional SSO may be a recovery proof. No default support impersonation.
+- Initial remembered-device session policy: 30-day absolute / 14-day idle, rotation and per-device revocation; shared-device sessions are short-lived and non-persistent. Validate before production.
+- LMS connector authorization is independent from UImate authentication.
+- Sensitive authenticator, recovery and linking changes require recent step-up authentication.
+- First implementation task: transactional audit outbox/dispatcher for security lifecycle events.
+- No authentication endpoint or provider adapter is considered production-ready until server-side verification, recovery, rate limits, negative tests and threat-model review are complete.
+- For future implementation choices, prefer the strongest user outcome across security, usability, accessibility, maintainability and operating cost; ask the product owner only for genuine business/institution-specific constraints.
 
 ## 13. Authoritative project documents
 
@@ -320,6 +332,7 @@ Implementation branch: `phase-2.2/account-linking-and-security`
 - Phase 1 verification: `docs/PHASE_1_FOUNDATION_REPORT.md`
 - Phase 2 plan and progress: `docs/PHASE_2_PLAN.md`, `docs/PHASE_2_PROGRESS_REPORT.md`
 - Phase 3 kickoff: `docs/PHASE_3_KICKOFF.md`
+- Accepted authentication decision: `docs/adr/0008-passkey-first-and-institutional-sso.md`
 - Privileged DB roles: `docs/security/PHASE_2_PRIVILEGED_DB_ROLES.md`
 - UX journeys and design system: `docs/ux/`
 
