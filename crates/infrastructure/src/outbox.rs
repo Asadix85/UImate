@@ -39,6 +39,7 @@ impl PgSecurityEventOutbox {
     ///
     /// # Errors
     /// Returns an error when claiming or updating outbox rows fails.
+    #[allow(clippy::too_many_lines)]
     pub async fn dispatch_once(&self, limit: i64) -> Result<DispatchSummary, sqlx::Error> {
         let limit = limit.clamp(1, 100);
         let mut tx = self.outbox_pool.begin().await?;
@@ -111,7 +112,7 @@ impl PgSecurityEventOutbox {
             .await;
 
             match result {
-                Ok(_) => {
+                Ok(()) => {
                     sqlx::query(
                         "UPDATE app.security_event_outbox SET delivered_at = now(), \
                          locked_at = NULL, lease_token = NULL, last_error_code = NULL \
