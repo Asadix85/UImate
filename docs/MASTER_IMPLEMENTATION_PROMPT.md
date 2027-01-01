@@ -210,3 +210,8 @@ The product owner has approved a **clean start**: no legacy SQLite users, creden
 Initial architecture ADRs are accepted under `docs/adr/`. Phase 1 has been authorized and is in progress on `phase-1/foundation`. This authorization permits work on the new repository's foundation only; it does not authorize production deployment, DNS changes, secret rotation, or destructive changes to the legacy system.
 
 Do not claim the foundation phase is complete until its exit gates in `AGENT_CONTEXT.md` are verified from a clean checkout. Unresolved product decisions listed there must remain open until approved; do not invent defaults for institution scope, credential retention, hosting, recovery, retention or notifications.
+
+
+## Phase 2 execution guidance
+
+Before implementing identity, read `docs/domain/README.md`, `IDENTITY_AND_TENANCY_MODEL.md`, `PHASE_2_SCHEMA.md`, `SECURITY_TEST_PLAN.md`, and ADR 0006. Do not implement passkey/password selection, account recovery, or institutional credential retention without explicit product-owner approval. Prioritize RLS negative tests using a non-superuser runtime role. Never claim tenant isolation based only on repository query filters.
