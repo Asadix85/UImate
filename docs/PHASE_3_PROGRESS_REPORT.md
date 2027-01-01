@@ -23,10 +23,10 @@ See ADR 0008.
 - Standalone worker binary: `cargo run -p uimate-api --bin uimate-worker`.
 - Separate worker and INSERT-only audit-writer pools via `OUTBOX_DATABASE_URL` and `AUDIT_DATABASE_URL`.
 - PostgreSQL SKIP LOCKED leasing, expired-lease recovery, bounded exponential backoff and idempotent audit insertion.
-- Privileged role grant/revoke events now enter the outbox in the same transaction as the role mutation.
+- Privileged role grant/revoke continues to append its audit row directly in the same transaction as the role mutation. The outbox dispatcher is implemented and tested independently; session/passkey/OIDC/account-link event producers still need to be wired.
 - Migration for passkey credential metadata, hashed recovery codes, WebAuthn challenge hashes, institution OIDC configuration and one-time OIDC transactions.
 - OIDC client secrets are represented only by secret-manager references; PKCE verifier persistence is explicitly ciphertext.
-- Integration test exercises role-event outbox delivery and verifies a second pass does not duplicate audit rows.
+- Integration test exercises outbox delivery with separate least-privilege worker and audit-writer roles and verifies a second pass does not duplicate audit rows.
 
 ## Not yet implemented
 
