@@ -242,6 +242,9 @@ pub async fn start_link(
         Ok(Some(principal)) => principal,
         _ => return failure(StatusCode::UNAUTHORIZED, "unauthenticated"),
     };
+    if !is_recent_authentication(principal.authenticated_at()) {
+        return failure(StatusCode::FORBIDDEN, "reauthentication_required");
+    }
     let Ok((configs, transactions)) = state.repositories() else {
         return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
     };
@@ -353,7 +356,9 @@ pub async fn callback(
         let sessions = PgSessionRepository::new(state.pool.clone());
         let session_matches = matches!(
             sessions.resolve_session(&session_token).await,
-            Ok(Some(principal)) if principal.user_id().as_uuid() == link_user_uuid
+            Ok(Some(principal))
+                if principal.user_id().as_uuid() == link_user_uuid
+                    && is_recent_authentication(principal.authenticated_at())
         );
         if !session_matches {
             return failure(StatusCode::UNAUTHORIZED, "unauthenticated");
@@ -461,6 +466,11 @@ fn normalize_callback_url(value: &str) -> Option<String> {
         return None;
     }
     Some(parsed.as_str().trim_end_matches('/').to_owned())
+}
+
+fn is_recent_authentication(authenticated_at: chrono::DateTime<Utc>) -> bool {
+    let age = Utc::now().signed_duration_since(authenticated_at);
+    age >= Duration::zero() && age <= Duration::minutes(10)
 }
 
 fn origin_is_allowed(headers: &HeaderMap, expected_origin: Option<&str>) -> bool {
