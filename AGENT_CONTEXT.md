@@ -266,7 +266,7 @@ Before reporting completion:
 - [x] Product owner confirmed clean start; no legacy data migration.
 - [x] Dedicated branch created: `phase-1/foundation`.
 - [x] Central agent context map added.
-- [ ] ADR set completed and reviewed.
+- [x] Initial ADR set drafted and indexed (product-owner review of open items remains pending).
 - [ ] Rust and frontend workspaces compile/build from clean checkout.
 - [ ] Local PostgreSQL and migrations verified.
 - [ ] Health/readiness, tracing and OpenAPI verified.
