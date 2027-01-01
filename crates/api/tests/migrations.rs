@@ -1433,10 +1433,12 @@ async fn security_outbox_uses_separate_worker_and_audit_writer_roles() {
     .execute(&pool)
     .await
     .expect("grant outbox lease and delivery columns only");
-    sqlx::query("GRANT INSERT ON app.audit_events, app.audit_delivery_receipts TO uimate_outbox_test_audit")
-        .execute(&pool)
-        .await
-        .expect("grant audit append only");
+    sqlx::query(
+        "GRANT INSERT ON app.audit_events, app.audit_delivery_receipts TO uimate_outbox_test_audit",
+    )
+    .execute(&pool)
+    .await
+    .expect("grant audit append only");
 
     let actor = UserId::new();
     sqlx::query("INSERT INTO app.users (id) VALUES ($1)")
