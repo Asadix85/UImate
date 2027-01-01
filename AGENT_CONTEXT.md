@@ -450,10 +450,12 @@ Draft PR [#14](https://github.com/Asadix85/UImate/pull/14) contains this slice a
 - [ ] Dedicated PostgreSQL-backed HTTP middleware/route integration tests remain outstanding.
 - [x] Session creation, rotation, logout and revoke-all append sanitized lifecycle events to the security outbox in the same transaction as session mutations; failed event writes roll back the mutation.
 - [x] Runtime role provisioning grants INSERT-only access to the security outbox; integration tests verify event counts and absence of raw session tokens in metadata.
-- [x] Latest verified head `2f9b7643a84692a1f4cdfeca1dda7f7ac4504834` passed [CI 53193706658](https://github.com/Asadix85/UImate/actions/runs/53193706658) and [Security 53193706661](https://github.com/Asadix85/UImate/actions/runs/53193706661), including Rust fmt/Clippy/workspace tests, PostgreSQL integration, frontend typecheck/build and dependency audit.
+- [x] Latest verified head `1b91d2e5304b9cbba8989b145e4fe79ec35a3ff4` passed [CI 53195795924](https://github.com/Asadix85/UImate/actions/runs/53195795924) and [Security 53195795887](https://github.com/Asadix85/UImate/actions/runs/53195795887), including Rust fmt/Clippy/workspace tests, PostgreSQL integration, frontend typecheck/build and dependency audit.
 - [ ] Connect a verified Passkey/OIDC authentication result to initial session issuance; there is intentionally no route that creates a session from unverified input.
 - [x] Enforced the accepted 14-day idle timeout in session resolution and rotation, retaining the 30-day absolute lifetime; middleware refreshes last-seen at most once per five minutes.
 - [x] PostgreSQL integration tests cover idle activity refresh, idle-expiry rejection and refusal to revive or rotate an idle-expired session.
 - [x] Passkey registration, successful authentication and credential revocation append sanitized outbox events transactionally; PostgreSQL integration tests verify revocation event production under the non-superuser RLS role.
+- [x] Account-link challenge creation/completion, identity-link/unlink outcomes and OIDC transaction creation/consumption/rejection append sanitized security outbox events transactionally. Provider subjects, state, nonce, PKCE verifier and challenge proofs are excluded from event metadata.
+- [x] PostgreSQL tests verify account-link lifecycle event counts/redaction and OIDC encrypted-at-rest secrets, single-use consumption, replay rejection and audit events.
 - [ ] Institution SSO config/secret-manager loading, account provisioning policy, recovery and device-management UI remain unresolved.
 - This slice does not enable a production login flow, create users, merge identities, or authorize deployment. No merge/deploy/beta is authorized.
