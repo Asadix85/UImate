@@ -17,3 +17,11 @@ The Phase 2 identity migration creates users, profiles, provider-neutral externa
 - User context is set transaction-locally through `app.user_id`; never at connection scope.
 - CI integration tests create a disposable non-superuser role and verify cross-user denial and missing-context default deny.
 - Role assignment writes and audit mutations are intentionally unavailable to the ordinary user-scoped role.
+
+## Phase 3 and Phase 4 migrations
+
+- Phase 3 adds a transactional security-event outbox, idempotent audit delivery, passkey credential metadata, hashed recovery codes, WebAuthn challenge hashes and institution-managed OIDC transaction/configuration records.
+- Phase 4 adds durable jobs, institution/connector configuration, user-owned connector accounts, sync runs, checkpoints and idempotent connector-record snapshots.
+- User-owned connector and sync tables use forced RLS and composite ownership constraints.
+- Production roles are provisioned only through reviewed out-of-band scripts. The outbox worker, job scheduler and audit writer use separate least-privilege logins.
+- A migration creating tables or contracts does not mean a live provider integration is complete.
