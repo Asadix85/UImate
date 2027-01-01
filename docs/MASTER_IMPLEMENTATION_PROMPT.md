@@ -197,3 +197,16 @@ Before implementation, produce and review:
 7. Security test plan that maps each high-risk threat to concrete evidence.
 
 Do not implement identity, credential storage, Telegram linking, or sensitive integrations until their relevant designs and acceptance criteria have been reviewed.
+
+
+---
+
+## Current project-owner decisions and agent memory
+
+Before any implementation, read the root `AGENT_CONTEXT.md`. It is the canonical operational memory map and is updated as phases progress.
+
+The product owner has approved a **clean start**: no legacy SQLite users, credentials, sessions, academic records, preferences or history are imported. Existing users create a new UImate identity and reconnect their institutional LMS account. The legacy repository remains an untouched behavioral reference only. See ADR 0001.
+
+Initial architecture ADRs are accepted under `docs/adr/`. Phase 1 has been authorized and is in progress on `phase-1/foundation`. This authorization permits work on the new repository's foundation only; it does not authorize production deployment, DNS changes, secret rotation, or destructive changes to the legacy system.
+
+Do not claim the foundation phase is complete until its exit gates in `AGENT_CONTEXT.md` are verified from a clean checkout. Unresolved product decisions listed there must remain open until approved; do not invent defaults for institution scope, credential retention, hosting, recovery, retention or notifications.
