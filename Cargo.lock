@@ -1707,6 +1707,7 @@ name = "uimate-api"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "chrono",
  "dotenvy",
  "serde",
  "sqlx",
@@ -1714,7 +1715,11 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "uimate-application",
+ "uimate-domain",
+ "uimate-infrastructure",
  "utoipa",
+ "uuid",
 ]
 
 [[package]]
