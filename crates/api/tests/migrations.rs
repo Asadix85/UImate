@@ -416,7 +416,8 @@ impl ProviderProofVerifier for TestProviderVerifier {
         _provider: &'a ProviderKey,
         challenge: &'a str,
         proof: &'a str,
-    ) -> impl Future<Output = Result<VerifiedProviderSubject, ProviderVerificationError>> + Send + 'a {
+    ) -> impl Future<Output = Result<VerifiedProviderSubject, ProviderVerificationError>> + Send + 'a
+    {
         let result = if proof != format!("verified:{challenge}") {
             Err(ProviderVerificationError::InvalidProof)
         } else {
