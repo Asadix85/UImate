@@ -48,13 +48,12 @@ impl PgAccountLinkRepository {
             .await
             .map_err(storage_error)?;
 
-        let active = sqlx::query_scalar::<_, bool>(
-            "SELECT status = 'active' FROM app.users WHERE id = $1",
-        )
-        .bind(user_id.as_uuid())
-        .fetch_optional(&mut **transaction)
-        .await
-        .map_err(storage_error)?;
+        let active =
+            sqlx::query_scalar::<_, bool>("SELECT status = 'active' FROM app.users WHERE id = $1")
+                .bind(user_id.as_uuid())
+                .fetch_optional(&mut **transaction)
+                .await
+                .map_err(storage_error)?;
         Ok(active.unwrap_or(false))
     }
 }
