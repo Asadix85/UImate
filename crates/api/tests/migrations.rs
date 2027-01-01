@@ -595,7 +595,7 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
         .expect("issue Telegram challenge");
     let raw_challenge = first_challenge.secret().expose().to_owned();
     let stored_hash: Vec<u8> = sqlx::query_scalar(
-        "SELECT challenge_hash FROM app.account_link_challenges \\
+        "SELECT challenge_hash FROM app.account_link_challenges \
          WHERE user_id = $1 AND provider = 'telegram' AND consumed_at IS NULL",
     )
     .bind(user_a.as_uuid())
@@ -697,7 +697,7 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
         .expect("issue challenge that will expire");
     let expired_secret = expired_challenge.secret().expose().to_owned();
     sqlx::query(
-        "UPDATE app.account_link_challenges SET expires_at = now() - interval '1 second' \\
+        "UPDATE app.account_link_challenges SET expires_at = now() - interval '1 second' \
          WHERE user_id = $1 AND provider = 'github' AND consumed_at IS NULL",
     )
     .bind(user_c.as_uuid())
