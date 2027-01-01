@@ -1,0 +1,137 @@
+//! HTTP API entry point for the `UImate` service.
+
+use std::{env, net::SocketAddr};
+
+use axum::{
+    Json, Router,
+    extract::State,
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use serde::Serialize;
+use sqlx::{PgPool, postgres::PgPoolOptions};
+use tokio::net::TcpListener;
+use tower_http::trace::TraceLayer;
+use tracing_subscriber::EnvFilter;
+use utoipa::OpenApi;
+
+#[derive(Serialize, utoipa::ToSchema)]
+struct HealthResponse {
+    status: &'static str,
+}
+
+#[derive(Clone)]
+struct AppState {
+    database: PgPool,
+}
+
+#[utoipa::path(
+    get,
+    path = "/health/live",
+    responses(
+        (status = 200, description = "The API process is alive", body = HealthResponse)
+    )
+)]
+async fn live() -> Json<HealthResponse> {
+    Json(HealthResponse { status: "ok" })
+}
+
+#[utoipa::path(
+    get,
+    path = "/health/ready",
+    responses(
+        (status = 200, description = "The API and required database are ready", body = HealthResponse),
+        (status = 503, description = "A required dependency is unavailable", body = HealthResponse)
+    )
+)]
+async fn ready(State(state): State<AppState>) -> Response {
+    match sqlx::query("SELECT 1").execute(&state.database).await {
+        Ok(_) => (StatusCode::OK, Json(HealthResponse { status: "ready" })).into_response(),
+        Err(error) => {
+            // Do not expose database errors or connection details to clients.
+            tracing::error!(error = %error, "database readiness check failed");
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(HealthResponse {
+                    status: "not_ready",
+                }),
+            )
+                .into_response()
+        }
+    }
+}
+
+#[derive(OpenApi)]
+#[openapi(
+    paths(live, ready),
+    components(schemas(HealthResponse)),
+    info(
+        title = "UImate API",
+        version = "0.1.0",
+        description = "Initial public contract for UImate service health."
+    )
+)]
+struct ApiDoc;
+
+async fn openapi() -> Json<utoipa::openapi::OpenApi> {
+    Json(ApiDoc::openapi())
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    dotenvy::dotenv().ok();
+
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("uimate_api=info,tower_http=info"));
+    tracing_subscriber::fmt()
+        .json()
+        .with_env_filter(filter)
+        .init();
+
+    let database_url =
+        env::var("DATABASE_URL").map_err(|_| "DATABASE_URL must be set; see .env.example")?;
+    let listen_addr: SocketAddr = env::var("LISTEN_ADDR")
+        .unwrap_or_else(|_| "127.0.0.1:3000".to_owned())
+        .parse()?;
+
+    let database = PgPoolOptions::new()
+        .max_connections(10)
+        .connect(&database_url)
+        .await?;
+
+    let state = AppState { database };
+    let app = Router::new()
+        .route("/health/live", get(live))
+        .route("/health/ready", get(ready))
+        .route("/openapi.json", get(openapi))
+        .with_state(state)
+        .layer(TraceLayer::new_for_http());
+
+    let listener = TcpListener::bind(listen_addr).await?;
+    tracing::info!(address = %listener.local_addr()?, "UImate API listening");
+
+    axum::serve(listener, app)
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+            tracing::info!("shutdown signal received");
+        })
+        .await?;
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ApiDoc;
+    use utoipa::OpenApi;
+
+    #[test]
+    fn openapi_contains_health_endpoints() {
+        let document = ApiDoc::openapi();
+        let paths = document.paths.paths;
+
+        assert!(paths.contains_key("/health/live"));
+        assert!(paths.contains_key("/health/ready"));
+    }
+}

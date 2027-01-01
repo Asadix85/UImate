@@ -4,29 +4,38 @@
 
 UImate brings courses, assignments, deadlines, calendars, university information, and student workflows into one coherent experience — on the web and inside Telegram.
 
-> This repository currently contains the product architecture and engineering blueprint. The implementation is planned as a staged migration from the existing [LMS Assistant](https://github.com/Asadix85/lms-assistant) product.
+> This repository is the clean-slate successor to [LMS Assistant](https://github.com/Asadix85/lms-assistant). The legacy repository is retained as a behavioral reference only. No legacy user data or credentials will be migrated.
+
+## Start here — agents and contributors
+
+**Read [AGENT_CONTEXT.md](AGENT_CONTEXT.md) before making any change.** It is the central project memory map and contains the mission, architecture boundaries, phase plan, current status, open decisions and agent workflow.
 
 ## Architecture & planning
 
 - [Product architecture and roadmap](docs/PRODUCT_ARCHITECTURE_AND_ROADMAP.md)
 - [Phase 0 discovery report](docs/PHASE_0_DISCOVERY_REPORT.md)
 - [Master engineering prompt](docs/MASTER_IMPLEMENTATION_PROMPT.md)
+- [Architecture Decision Records](docs/adr/)
 
-## Direction
+## Approved direction
 
 - Rust modular-monolith backend (Axum, Tokio, SQLx)
-- PostgreSQL as the single authoritative database
+- PostgreSQL as the only authoritative database
 - React + TypeScript + Vite shared web / Telegram Mini App frontend
 - Accessible UI primitives (shadcn/ui + Radix) with a custom UImate design system
 - Durable background synchronization, transactional outbox, and observable workers
 - Mobile-first, Persian/RTL and English/LTR support
 
-These are proposed architecture decisions, not a claim that the stack has already been implemented. See the roadmap for trade-offs, migration strategy, phases, and approval gates.
+These are accepted architecture decisions, not a claim that the stack has already been implemented.
+
+## Clean-start policy
+
+UImate starts with an empty PostgreSQL database. Existing users must establish a new UImate identity and reconnect their institutional LMS account. No old accounts, LMS credentials, cookies, sessions, academic records, preferences or sync history are imported. See [ADR 0001](docs/adr/0001-clean-start-no-legacy-data-migration.md).
 
 ## Legacy reference
 
-The current working product and its existing features are maintained in [Asadix85/lms-assistant](https://github.com/Asadix85/lms-assistant). That repository must remain intact during the migration and is the behavioral reference for feature parity.
+[Asadix85/lms-assistant](https://github.com/Asadix85/lms-assistant) remains intact and is used only to understand existing workflows, feature behavior, edge cases and visual identity. Do not modify it as part of this repository's work unless the product owner explicitly asks.
 
 ## Project status
 
-**Planning / architecture proposal.** No application implementation or production deployment is included in this phase.
+**Phase 1 — Foundations in progress.** Discovery is complete; clean-start and core architecture decisions are recorded. No production deployment or legacy system changes are authorized by this status.

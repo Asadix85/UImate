@@ -1,0 +1,289 @@
+# UImate — Agent Context & Project Execution Map
+
+> **Read this file first before making any change to this repository.**
+>
+> Last updated: 2027-01-01  
+> Status: Phase 1 — foundations in progress  
+> Product owner decisions in this file are authoritative unless superseded by a newer accepted ADR.
+
+## 1. Mission
+
+UImate is a student-first university life platform. Its job is to help students understand what matters, decide what to do next, and keep academic life organized in one coherent experience.
+
+The product must be reliable, secure, accessible, mobile-first, and genuinely pleasant to use. Persian/RTL and English/LTR are first-class requirements, not later polish.
+
+## 2. Non-negotiable product and engineering rules
+
+1. **Clean start:** the new UImate system starts with a completely fresh PostgreSQL database. Do not migrate/import legacy SQLite users, credentials, sessions, academic records, or history.
+2. **Legacy is reference-only:** `Asadix85/lms-assistant` remains intact and is used to understand workflows, feature behavior, edge cases, and visual identity. Never modify it as part of work in this repository unless the product owner explicitly asks.
+3. **No legacy data migration:** existing users reconnect their institutional LMS account and create/link a new UImate identity. Do not write a migration tool for old user data.
+4. **Security first:** never commit secrets, credentials, real student data, session tokens, cookies, or production dumps. Never log passwords, tokens, raw Telegram initData, or sensitive LMS responses.
+5. **UX is a core requirement:** every user-facing feature needs loading, empty, error, retry, success, stale/offline states where relevant; mobile, RTL/LTR, keyboard, and accessibility behavior must be considered from the start.
+6. **Modular monolith:** do not introduce microservices without measured operational or organizational need.
+7. **One source of truth:** PostgreSQL is the authoritative application database. Telegram adapters and clients must not maintain a parallel business database.
+8. **Durable asynchronous work:** sync, reminders, and delivery jobs must survive process restarts, be retryable, and be idempotent.
+9. **No speculative infrastructure:** do not add Redis, Kafka, Kubernetes, a separate search cluster, or other infrastructure until a concrete measured need exists.
+10. **No fake completion:** never claim tests, security checks, accessibility checks, or deployment validation ran unless they actually did. State limitations clearly.
+11. **Small coherent changes:** each phase should produce reviewable, tested increments. Do not scaffold empty directories or half-implemented features just to make the tree look complete.
+12. **Document decisions:** significant architecture/product decisions belong in `docs/adr/`; update this file when project status or decisions change.
+
+## 3. Approved target architecture
+
+| Area | Baseline |
+|---|---|
+| Backend | Rust stable, modular monolith |
+| HTTP/runtime | Axum + Tokio |
+| Persistence | PostgreSQL only, accessed through SQLx |
+| Migrations | Versioned SQL migrations |
+| Frontend | React + TypeScript + Vite |
+| Workspace | pnpm |
+| UI | Tailwind CSS + Radix/shadcn primitives + custom UImate design tokens |
+| Server state | TanStack Query |
+| Routing | TanStack Router |
+| Forms | React Hook Form + Zod |
+| API contract | REST + OpenAPI |
+| Background work | PostgreSQL-backed durable jobs + transactional outbox; evaluate Apalis before commitment |
+| Observability | tracing, structured logs, OpenTelemetry-compatible instrumentation |
+| Testing | Rust unit/integration tests, frontend unit/component tests, Playwright journeys, accessibility checks |
+| CI | GitHub Actions with formatting, lint, test, typecheck/build, dependency and secret checks |
+
+Do not pin dependency versions by guessing. Select supported stable releases when adding the actual dependencies, commit lockfiles, and record material choices.
+
+## 4. Repository map — intended destination
+
+```text
+/
+├── AGENT_CONTEXT.md              # This file: canonical agent/project map
+├── README.md
+├── SECURITY.md
+├── CONTRIBUTING.md
+├── Cargo.toml                    # Rust workspace
+├── Cargo.lock
+├── rust-toolchain.toml
+├── package.json                  # Root scripts / package manager metadata
+├── pnpm-workspace.yaml
+├── pnpm-lock.yaml
+├── .env.example                  # Names and safe placeholders only
+├── crates/
+│   ├── domain/                   # Entities, value objects, domain rules
+│   ├── application/              # Use cases and ports
+│   ├── infrastructure/           # SQLx, external adapters, repositories
+│   ├── api/                      # Axum HTTP boundary
+│   └── worker/                   # Durable background processing
+├── apps/
+│   └── web/                      # Shared web + Telegram Mini App
+├── migrations/                   # PostgreSQL schema migrations
+├── infra/
+│   └── local/                    # Local development dependencies only
+├── docs/
+│   ├── adr/                      # Accepted and proposed architecture decisions
+│   ├── security/                 # Threat models, controls, verification
+│   ├── ux/                       # Journeys, IA, design system, accessibility
+│   ├── PRODUCT_ARCHITECTURE_AND_ROADMAP.md
+│   ├── MASTER_IMPLEMENTATION_PROMPT.md
+│   └── PHASE_0_DISCOVERY_REPORT.md
+└── .github/workflows/            # CI and security automation
+```
+
+The map is a target structure, not a claim that every path exists today. Keep the repository tree truthful.
+
+## 5. Architecture boundaries
+
+### Backend dependency direction
+
+`domain ← application ← infrastructure/api/worker` is not the intended dependency direction; rather, outer layers depend inward:
+
+- `domain` depends on no application/infrastructure framework.
+- `application` depends on `domain` and defines ports.
+- `infrastructure` implements application ports and owns SQLx/external I/O.
+- `api` maps HTTP requests to application use cases.
+- `worker` invokes application use cases for durable jobs.
+- Domain rules must not be embedded in Axum handlers, SQL queries, Telegram adapters, or React components.
+
+### Frontend boundaries
+
+- `app/`: application bootstrap, providers, route tree and layouts.
+- `features/`: domain-oriented user-facing features.
+- `components/ui/`: reusable accessible primitives.
+- `components/domain/`: reusable academic/product components.
+- `lib/api/`: typed API client and query keys.
+- `lib/telegram/`: Telegram WebApp integration only; no business logic.
+- `lib/i18n/`: locale, direction, date/number formatting.
+- `styles/`: design tokens, themes, typography, motion and responsive foundations.
+
+### Data and tenant isolation
+
+- Internal identifiers should use UUIDs.
+- Institutional source IDs must be stored separately from internal IDs.
+- User-owned records must have explicit ownership and database constraints.
+- Evaluate PostgreSQL Row-Level Security as defense in depth; never treat RLS as a substitute for correct authorization tests.
+- Store timestamps in UTC using `timestamptz`; localize at presentation boundaries.
+- Use transactions for state transitions and sync batches.
+- Keep audit events append-only and redact personal/sensitive data.
+- Never store plaintext LMS passwords. Prefer revocable session/token material; if credential retention is unavoidable, require an explicit security design and managed key lifecycle.
+
+## 6. Product scope and release sequencing
+
+### MVP — academic core
+
+1. Identity, secure sessions, account linking, session/device revocation and privacy controls.
+2. Institution configuration and one complete initial LMS connector.
+3. Terms, courses, enrollments and schedules.
+4. Durable sync runs, checkpoints, retries and freshness indicators.
+5. Imported assignments and manual tasks.
+6. Calendar and events.
+7. Dashboard / daily brief.
+8. Announcements, course content and change history.
+9. Shared responsive web and Telegram Mini App.
+10. User-controlled Telegram notifications and delivery history.
+11. Minimum safe administration/support tools.
+12. Data export and account deletion.
+
+### Post-MVP
+
+- Quera connector unless explicitly promoted into MVP.
+- Resource library, reviews, comments and moderation.
+- Campus map and campus services.
+- Study groups and collaboration.
+- AI summarization, semantic search and planning; opt-in, source-grounded and never silently mutating academic records.
+
+## 7. Phase plan and exit gates
+
+| Phase | Goal | Main work | Exit gate |
+|---|---|---|---|
+| 0 — Discovery | Understand legacy and product constraints | Repository inventory, capability map, static security review, UX journeys, risks | Discovery report reviewed; no claim of runtime/security certification |
+| 1 — Foundations | Establish safe, reproducible engineering base | ADRs, workspace, toolchain, local PostgreSQL, config, health/readiness, tracing, OpenAPI, CI, frontend shell, RTL/i18n and design tokens | Clean local bootstrap; CI green; migration bootstrap works; health/readiness and OpenAPI verified; baseline UI works in RTL/LTR |
+| 2 — Domain & data | Define the canonical academic model | Domain glossary, ERD, schema, SQLx repositories, tenant/ownership rules, migration tests, seed fixtures | Schema constraints and isolation tests pass; no legacy user-data migration exists |
+| 3 — Identity & linking | Secure new-account lifecycle | Sign-in, sessions, recovery, institutional account proof, Telegram linking, credential/session storage policy | Threat model reviewed; auth/linking abuse tests pass; session revocation works |
+| 4 — Connector & sync | Reliable LMS ingestion | Connector contract, first institution adapter, fixtures, durable job queue, outbox, checkpoints, retries, idempotency | Worker restart/retry tests pass; no duplicate imports; sync state survives restart |
+| 5 — Academic core | Deliver useful student workflows | Courses, schedules, assignments, manual tasks, calendar, announcements, change feed | Critical API and browser journeys pass; ownership and freshness behavior verified |
+| 6 — Experience | Complete web and Telegram surfaces | Dashboard, navigation, responsive layouts, Telegram adapter, notification preferences, accessibility | RTL/LTR and mobile journeys pass; WCAG-oriented audit and real Telegram-client test completed |
+| 7 — Operations & beta | Prepare controlled real-world use | Admin/support, export/deletion, observability, backup/restore, rate limits, security review, load tests | Restore drill, operational runbooks, security gates and beta acceptance complete |
+| 8 — Launch & evolution | Controlled release and measured iteration | Gradual rollout, monitoring, incident response, feedback, performance and roadmap refinement | SLOs and rollback/recovery processes demonstrated |
+
+Phases can overlap only when their dependencies and exit criteria remain explicit. Do not skip a gate to move faster.
+
+## 8. Phase 1 execution checklist
+
+Phase 1 is the current phase. Execute in this order:
+
+1. Record approved decisions as ADRs.
+2. Add this agent context map and link it from the README.
+3. Establish the Rust workspace and minimal compiling crate boundaries.
+4. Establish the pnpm workspace and minimal React/Vite application shell.
+5. Add local PostgreSQL development configuration with health checks and safe local-only credentials.
+6. Add validated configuration loading; fail fast on missing/invalid required configuration.
+7. Add API health and readiness endpoints. Readiness must check required dependencies without leaking internals.
+8. Add structured tracing, request IDs and secret/PII redaction conventions.
+9. Add the OpenAPI generation/serving path and a minimal contract test.
+10. Add SQL migration bootstrap and a migration smoke test.
+11. Add CI for Rust format/lint/test, frontend lint/typecheck/test/build, migration checks and security/dependency scanning.
+12. Add frontend foundations: RTL/LTR locale switch, accessible app shell, theme tokens, typography, focus states, reduced motion and responsive navigation.
+13. Verify commands from a clean checkout and document exact local setup.
+
+Do not implement login, LMS scraping, assignments, dashboard data or notifications in Phase 1. Those belong to later phases after the contracts and domain model are defined.
+
+## 9. Product decisions
+
+### Confirmed
+
+- [x] New system starts with an empty PostgreSQL database.
+- [x] No legacy users or data are imported.
+- [x] Existing users reconnect their LMS account and establish a new UImate account.
+- [x] Legacy repository remains an untouched reference.
+- [x] Rust + Axum + Tokio + SQLx.
+- [x] PostgreSQL as the only authoritative application database.
+- [x] React + TypeScript + Vite shared web/Telegram frontend.
+- [x] Modular monolith.
+- [x] Security and UX are foundational requirements.
+
+### Still open — do not silently decide
+
+- Initial institution and exact first LMS connector.
+- Whether the PySide6 desktop client is retired (working assumption: web/PWA + Telegram are the supported surfaces).
+- Whether background sync may retain LMS credentials when no token/session alternative exists.
+- Whether Quera is MVP.
+- Telegram Serverless adapter vs direct Bot API delivery from workers.
+- Hosting provider, region, budget, expected launch population and availability target.
+- Account recovery policy.
+- Data retention periods and deletion exceptions.
+- Default notification categories, quiet hours and schedule.
+- Whether PostgreSQL RLS is enabled in the first production schema; regardless, explicit authorization and isolation tests are mandatory.
+
+When a decision is needed, document options, trade-offs and a recommendation in an ADR, then request product-owner approval if it changes scope, security, cost or user experience materially.
+
+## 10. Legacy reference policy
+
+Use the legacy repository only to answer questions such as:
+- What features and user journeys already exist?
+- What edge cases do LMS parsers encounter?
+- Which visual patterns and interactions are worth preserving?
+- What user-visible behavior must be retained or deliberately improved?
+
+Do not:
+- Copy legacy database records or credentials.
+- Treat legacy architecture as the target design.
+- assume undocumented behavior is correct.
+- make changes in the legacy repository from this project branch.
+- reuse secrets, real user fixtures, production cookies or raw private LMS payloads.
+
+Any parser compatibility fixture must be synthetic or sanitized and must not contain personal information or active session material.
+
+## 11. Required workflow for every agent
+
+Before coding:
+1. Read this file and the relevant ADRs.
+2. Inspect the current branch and actual repository state; do not assume the roadmap's target tree exists.
+3. Identify the phase, acceptance criteria, affected boundaries and security/privacy implications.
+4. Prefer the smallest complete vertical slice.
+
+While coding:
+1. Keep domain logic independent of frameworks.
+2. Add tests with the behavior.
+3. Avoid unrelated refactors and speculative dependencies.
+4. Never weaken checks to make CI green.
+5. Do not introduce secrets or real user data.
+
+Before reporting completion:
+1. Run the relevant checks and report exact commands/results.
+2. State what was not tested.
+3. Update the phase checklist and this file.
+4. Link the relevant ADRs, commits and PR.
+5. Do not merge to `main` unless the product owner explicitly asks.
+
+## 12. Current execution log
+
+### Phase 0 — completed (2027-01-01)
+
+- Static repository/product discovery completed against legacy commit `b54fcc3e7b29df3eed263f3c4311a86507193492`.
+- Report: `docs/PHASE_0_DISCOVERY_REPORT.md`.
+- Identified architecture, persistence, sync reliability, security, frontend maintainability and UX risks.
+- No runtime tests, penetration tests, load tests or usability studies were performed.
+- No legacy production/database/deployment changes were made.
+
+### Phase 1 — in progress
+
+- [x] Product owner confirmed clean start; no legacy data migration.
+- [x] Dedicated branch created: `phase-1/foundation`.
+- [x] Central agent context map added.
+- [x] Initial ADR set drafted and indexed (product-owner review of open items remains pending).
+- [x] Initial Rust workspace manifests and crate boundaries scaffolded (compilation not yet verified).
+- [x] pnpm workspace and React/Vite RTL-first shell scaffolded (install/build not yet verified; lockfile still required).
+- [x] Local PostgreSQL Compose service and setup notes added (container startup not yet verified).
+- [x] Axum liveness/readiness endpoints scaffolded (runtime checks not yet verified).
+- [ ] Lockfiles generated and dependency graph reviewed.
+- [ ] Local PostgreSQL and migration workflow verified from a clean checkout.
+- [ ] Health/readiness, tracing and OpenAPI verified; OpenAPI remains to be added.
+- [ ] CI and security checks verified.
+- [ ] RTL/LTR frontend foundation visually and accessibly verified.
+
+## 13. Authoritative project documents
+
+- Product architecture and roadmap: `docs/PRODUCT_ARCHITECTURE_AND_ROADMAP.md`
+- Master implementation prompt: `docs/MASTER_IMPLEMENTATION_PROMPT.md`
+- Phase 0 discovery report: `docs/PHASE_0_DISCOVERY_REPORT.md`
+- Architecture decisions: `docs/adr/`
+- Security plans and threat models: `docs/security/`
+- UX journeys and design system: `docs/ux/`
+
+If this file conflicts with an accepted ADR, the ADR controls the specific decision and this file must be updated in the same change.
