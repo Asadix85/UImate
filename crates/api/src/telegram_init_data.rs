@@ -222,7 +222,14 @@ fn decode_hex_digest(value: &str) -> Option<[u8; 32]> {
         return None;
     }
     let mut output = [0_u8; 32];
-    for (index, [high, low]) in value.as_bytes().as_chunks::<2>().0.iter().copied().enumerate() {
+    for (index, [high, low]) in value
+        .as_bytes()
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .copied()
+        .enumerate()
+    {
         let high = hex_nibble(high)?;
         let low = hex_nibble(low)?;
         output[index] = (high << 4) | low;
