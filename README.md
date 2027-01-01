@@ -16,6 +16,9 @@ UImate brings courses, assignments, deadlines, calendars, university information
 - [Phase 0 discovery report](docs/PHASE_0_DISCOVERY_REPORT.md)
 - [Master engineering prompt](docs/MASTER_IMPLEMENTATION_PROMPT.md)
 - [Architecture Decision Records](docs/adr/)
+- [Phase 1 verification report](docs/PHASE_1_FOUNDATION_REPORT.md)
+- [Phase 2 plan](docs/PHASE_2_PLAN.md)
+- [Domain model and identity boundaries](docs/domain/README.md)
 
 ## Approved direction
 
@@ -38,4 +41,4 @@ UImate starts with an empty PostgreSQL database. Existing users must establish a
 
 ## Project status
 
-**Phase 1 — Foundations in progress.** Discovery is complete; clean-start and core architecture decisions are recorded. No production deployment or legacy system changes are authorized by this status.
+**Phase 1 — engineering foundation implemented and CI-verified.** Final Rust advisory audit is pending. **Phase 2 — identity and tenant safety in progress.** No production deployment or legacy system changes are authorized.
