@@ -14,7 +14,7 @@ async fn migrations_apply_to_empty_postgres_database() {
         .expect("connect to test PostgreSQL");
 
     let migrations_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
-    let migrator = sqlx::migrate::Migrator::new(&migrations_dir)
+    let migrator = sqlx::migrate::Migrator::new(migrations_dir.as_path())
         .await
         .expect("load SQL migrations");
 
