@@ -17,6 +17,8 @@ pub mod jobs;
 pub mod outbox;
 /// Institutional OpenID Connect authorization and identity verification.
 pub mod oidc;
+/// Encrypted, single-use institutional OIDC transaction persistence.
+pub mod oidc_transactions;
 /// Dedicated privileged PostgreSQL role-management adapter.
 pub mod roles;
 /// Server-side WebAuthn passkey ceremony and credential verifier.
