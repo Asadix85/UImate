@@ -23,16 +23,16 @@ use uimate_application::{
     account_links::CompleteLinkOutcome,
     sessions::{SessionRepository, SessionTokenIssuer},
 };
+use uimate_domain::UserId;
 use uimate_infrastructure::{
+    account_links::PgAccountLinkRepository,
     oidc::{InstitutionalOidcProvider, OidcExpectedEndpoints},
     oidc_config::{InstitutionSsoConfig, PgInstitutionSsoConfigRepository},
-    account_links::PgAccountLinkRepository,
     oidc_transactions::PgOidcTransactionRepository,
     sessions::{PgSessionRepository, UuidSessionTokenIssuer},
 };
 use url::Url;
 use utoipa::{IntoParams, ToSchema};
-use uimate_domain::UserId;
 use uuid::Uuid;
 
 const SESSION_COOKIE_NAME: &str = "__Host-uimate_session";
@@ -586,7 +586,10 @@ mod tests {
             }),
         )
         .await;
-        assert_eq!(response.status(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            response.status(),
+            axum::http::StatusCode::SERVICE_UNAVAILABLE
+        );
     }
 
     #[test]
