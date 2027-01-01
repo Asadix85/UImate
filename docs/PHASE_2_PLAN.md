@@ -45,7 +45,7 @@ Branch: `phase-2.1/session-lifecycle`
 - Every repository operation sets `app.user_id` transaction-locally. No tenant context is left on a pooled connection.
 - PostgreSQL stores SHA-256 token digests only; raw bearer values are returned once to the transport boundary.
 - Logout revokes one session; revoke-all revokes all non-revoked sessions for the user.
-- CI and database-level runtime-role tests remain pending for this slice.
+- CI and PostgreSQL runtime-role integration tests passed on PR #4 (CI run 53158076522; Security run 53158076537). Production role provisioning and API wiring remain outstanding.
 
 ## Decisions still required before production authentication
 
