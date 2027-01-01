@@ -353,6 +353,8 @@ mod tests {
         revoked: bool,
     }
 
+    // Keep the explicit Send future return type required by the production port.
+    #[allow(clippy::manual_async_fn)]
     impl SessionRepository for MemoryRepository {
         fn create_session<'a>(
             &'a self,
