@@ -33,6 +33,14 @@ SELECT format('ALTER ROLE uimate_runtime PASSWORD %L NOSUPERUSER NOCREATEDB NOCR
 SELECT format('ALTER ROLE uimate_audit_writer PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', :'audit_writer_password') \gexec
 SELECT format('ALTER ROLE uimate_security_operator PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION BYPASSRLS', :'security_operator_password') \gexec
 
+-- Reset grants if this script is re-run; roles remain narrowly scoped.
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA app
+    FROM uimate_runtime, uimate_audit_writer, uimate_security_operator;
+REVOKE ALL ON FUNCTION app.current_user_id()
+    FROM PUBLIC, uimate_runtime, uimate_audit_writer, uimate_security_operator;
+
+SELECT format('GRANT CONNECT ON DATABASE %I TO uimate_runtime, uimate_audit_writer, uimate_security_operator', current_database()) \gexec
+
 GRANT USAGE ON SCHEMA app TO uimate_runtime, uimate_audit_writer, uimate_security_operator;
 GRANT EXECUTE ON FUNCTION app.current_user_id() TO uimate_runtime;
 
