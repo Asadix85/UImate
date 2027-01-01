@@ -69,7 +69,7 @@ impl SessionPrincipal {
         self.id
     }
 
-    /// Returns the canonical UImate user identifier.
+    /// Returns the canonical `UImate` user identifier.
     #[must_use]
     pub const fn user_id(self) -> UserId {
         self.user_id
