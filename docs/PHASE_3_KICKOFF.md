@@ -32,7 +32,7 @@ Phase 2 establishes the identity and tenant-safety substrate:
 
 ## Phase 3 implementation sequence
 
-1. Add a transactional audit outbox and dispatcher for session, passkey, SSO and account-link lifecycle events. This is a prerequisite before production authentication routes.
+1. [x] Add a transactional audit outbox and dispatcher foundation. Privileged role-change events are wired; session, passkey, SSO and account-link event emission remains to be added before production authentication routes.
 2. Extend the identity model for passkey credentials, institution SSO configuration/identities and hashed recovery codes. Record data retention and revocation invariants in migrations and ADRs.
 3. Implement WebAuthn registration and assertion ceremonies behind application ports; validate challenge, origin, RP ID, ceremony type, user verification and credential ownership server-side.
 4. Implement institution-configured OIDC with allowlisted issuers, authorization-code flow, PKCE, state, nonce, audience/issuer/signature validation and strict redirect URI handling. Do not accept arbitrary discovery URLs or silently link by email.
