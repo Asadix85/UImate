@@ -107,6 +107,7 @@ impl std::fmt::Debug for VerifiedOidcIdentity {
 }
 
 /// HTTP client that validates every OIDC discovery, JWKS and token endpoint request.
+#[derive(Clone)]
 struct AllowlistedHttpClient {
     client: reqwest::Client,
     allowed_hosts: HashSet<String>,
