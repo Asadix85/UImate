@@ -37,3 +37,152 @@ async fn migrations_apply_to_empty_postgres_database() {
 
     pool.close().await;
 }
+
+#[tokio::test]
+async fn row_level_security_is_user_scoped_and_fails_closed() {
+    let database_url = std::env::var("DATABASE_URL")
+        .expect("DATABASE_URL must point to a disposable test database");
+
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&database_url)
+        .await
+        .expect("connect to test PostgreSQL");
+
+    let migrations_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
+    let migrator = sqlx::migrate::Migrator::new(migrations_dir.as_path())
+        .await
+        .expect("load SQL migrations");
+    migrator.run(&pool).await.expect("apply migrations");
+
+    sqlx::query(
+        r#"
+        DO $$
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_rls_test') THEN
+                CREATE ROLE uimate_rls_test NOLOGIN;
+            END IF;
+        END
+        $$;
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .expect("create non-superuser RLS test role");
+
+    sqlx::query("GRANT USAGE ON SCHEMA app TO uimate_rls_test")
+        .execute(&pool)
+        .await
+        .expect("grant schema usage");
+    sqlx::query(
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA app TO uimate_rls_test",
+    )
+    .execute(&pool)
+    .await
+    .expect("grant table privileges for RLS test");
+    sqlx::query("GRANT EXECUTE ON FUNCTION app.current_user_id() TO uimate_rls_test")
+        .execute(&pool)
+        .await
+        .expect("grant RLS context helper");
+
+    let user_a: String =
+        sqlx::query_scalar("INSERT INTO app.users DEFAULT VALUES RETURNING id::text")
+            .fetch_one(&pool)
+            .await
+            .expect("create synthetic user A");
+    let user_b: String =
+        sqlx::query_scalar("INSERT INTO app.users DEFAULT VALUES RETURNING id::text")
+            .fetch_one(&pool)
+            .await
+            .expect("create synthetic user B");
+
+    sqlx::query("INSERT INTO app.user_profiles(user_id, display_name) VALUES ($1::uuid, 'User A')")
+        .bind(&user_a)
+        .execute(&pool)
+        .await
+        .expect("create user A profile");
+    sqlx::query("INSERT INTO app.user_profiles(user_id, display_name) VALUES ($1::uuid, 'User B')")
+        .bind(&user_b)
+        .execute(&pool)
+        .await
+        .expect("create user B profile");
+
+    let mut owner_tx = pool.begin().await.expect("begin user A transaction");
+    sqlx::query("SET LOCAL ROLE uimate_rls_test")
+        .execute(&mut *owner_tx)
+        .await
+        .expect("assume non-superuser role");
+    sqlx::query("SELECT set_config('app.user_id', $1, true)")
+        .bind(&user_a)
+        .execute(&mut *owner_tx)
+        .await
+        .expect("set transaction-local user A context");
+
+    let visible_profiles: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM app.user_profiles")
+            .fetch_one(&mut *owner_tx)
+            .await
+            .expect("read user-scoped profiles");
+    assert_eq!(visible_profiles, 1, "user A must see only their profile");
+
+    let cross_user_update = sqlx::query(
+        "UPDATE app.user_profiles SET display_name = 'tampered' WHERE user_id = $1::uuid",
+    )
+    .bind(&user_b)
+    .execute(&mut *owner_tx)
+    .await
+    .expect("cross-user update should be filtered by RLS");
+    assert_eq!(
+        cross_user_update.rows_affected(),
+        0,
+        "user A must not update user B's profile"
+    );
+
+    let cross_user_insert = sqlx::query(
+        "INSERT INTO app.user_profiles(user_id, display_name) VALUES ($1::uuid, 'forged')",
+    )
+    .bind(&user_b)
+    .execute(&mut *owner_tx)
+    .await;
+    assert!(
+        cross_user_insert.is_err(),
+        "RLS must reject inserts owned by another user"
+    );
+
+    owner_tx.rollback().await.expect("rollback user A transaction");
+
+    // The same single pooled connection is reused. Transaction-local context
+    // must not leak into the next transaction.
+    let mut no_context_tx = pool.begin().await.expect("begin no-context transaction");
+    sqlx::query("SET LOCAL ROLE uimate_rls_test")
+        .execute(&mut *no_context_tx)
+        .await
+        .expect("assume non-superuser role without setting a user");
+    let visible_users_without_context: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM app.users")
+            .fetch_one(&mut *no_context_tx)
+            .await
+            .expect("read users without context");
+    assert_eq!(
+        visible_users_without_context, 0,
+        "RLS must fail closed when app.user_id is absent"
+    );
+
+    let self_grant = sqlx::query(
+        "INSERT INTO app.role_assignments(user_id, role_key) VALUES ($1::uuid, 'admin')",
+    )
+    .bind(&user_a)
+    .execute(&mut *no_context_tx)
+    .await;
+    assert!(
+        self_grant.is_err(),
+        "ordinary runtime users must not grant themselves admin"
+    );
+
+    no_context_tx
+        .rollback()
+        .await
+        .expect("rollback no-context transaction");
+
+    pool.close().await;
+}
