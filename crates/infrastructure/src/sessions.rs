@@ -1,0 +1,210 @@
+//! PostgreSQL adapter for user-scoped session lifecycle operations.
+
+#![forbid(unsafe_code)]
+
+use chrono::{DateTime, Utc};
+use sqlx::{PgPool, Postgres, Transaction};
+use uimate_application::sessions::{
+    SessionRepository, SessionRepositoryError, SessionSecret, SessionTokenIssuer,
+};
+use uimate_domain::{SessionId, UserId};
+use uuid::Uuid;
+
+/// PostgreSQL-backed session repository.
+#[derive(Clone)]
+pub struct PgSessionRepository {
+    pool: PgPool,
+}
+
+impl PgSessionRepository {
+    /// Creates a repository using the application's least-privilege runtime pool.
+    #[must_use]
+    pub const fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+
+    async fn set_user_context(
+        transaction: &mut Transaction<'_, Postgres>,
+        user_id: UserId,
+    ) -> Result<(), SessionRepositoryError> {
+        sqlx::query("SELECT set_config('app.user_id', $1, true)")
+            .bind(user_id.as_uuid().to_string())
+            .execute(&mut **transaction)
+            .await
+            .map_err(storage_error)?;
+        Ok(())
+    }
+
+    async fn user_can_authenticate(
+        transaction: &mut Transaction<'_, Postgres>,
+        user_id: UserId,
+    ) -> Result<bool, SessionRepositoryError> {
+        let active = sqlx::query_scalar::<_, bool>(
+            "SELECT status = 'active' FROM app.users WHERE id = $1",
+        )
+        .bind(user_id.as_uuid())
+        .fetch_optional(&mut **transaction)
+        .await
+        .map_err(storage_error)?;
+
+        Ok(active.unwrap_or(false))
+    }
+}
+
+impl SessionRepository for PgSessionRepository {
+    fn create_session<'a>(
+        &'a self,
+        user_id: UserId,
+        token: &'a str,
+        expires_at: DateTime<Utc>,
+        device_label: Option<&'a str>,
+    ) -> impl std::future::Future<Output = Result<SessionId, SessionRepositoryError>> + Send + 'a {
+        async move {
+            let mut transaction = self.pool.begin().await.map_err(storage_error)?;
+            Self::set_user_context(&mut transaction, user_id).await?;
+            if !Self::user_can_authenticate(&mut transaction, user_id).await? {
+                return Err(SessionRepositoryError);
+            }
+
+            let id = sqlx::query_scalar::<_, Uuid>(
+                "INSERT INTO app.user_sessions (user_id, token_hash, expires_at, device_label) \
+                 VALUES ($1, sha256(convert_to($2, 'UTF8')), $3, $4) RETURNING id",
+            )
+            .bind(user_id.as_uuid())
+            .bind(token)
+            .bind(expires_at)
+            .bind(device_label)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(storage_error)?;
+
+            transaction.commit().await.map_err(storage_error)?;
+            Ok(SessionId::from_uuid(id))
+        }
+    }
+
+    fn rotate_session<'a>(
+        &'a self,
+        user_id: UserId,
+        current_token: &'a str,
+        next_token: &'a str,
+        expires_at: DateTime<Utc>,
+        device_label: Option<&'a str>,
+    ) -> impl std::future::Future<Output = Result<Option<SessionId>, SessionRepositoryError>> + Send + 'a {
+        async move {
+            let mut transaction = self.pool.begin().await.map_err(storage_error)?;
+            Self::set_user_context(&mut transaction, user_id).await?;
+            if !Self::user_can_authenticate(&mut transaction, user_id).await? {
+                return Ok(None);
+            }
+
+            // The conditional UPDATE takes a row lock. Concurrent refresh attempts
+            // serialize here; only the first can revoke the still-active predecessor.
+            let predecessor = sqlx::query_scalar::<_, Uuid>(
+                "UPDATE app.user_sessions SET revoked_at = now() \
+                 WHERE user_id = $1 \
+                   AND token_hash = sha256(convert_to($2, 'UTF8')) \
+                   AND revoked_at IS NULL AND expires_at > now() \
+                 RETURNING id",
+            )
+            .bind(user_id.as_uuid())
+            .bind(current_token)
+            .fetch_optional(&mut *transaction)
+            .await
+            .map_err(storage_error)?;
+
+            let Some(predecessor_id) = predecessor else {
+                transaction.commit().await.map_err(storage_error)?;
+                return Ok(None);
+            };
+
+            let successor = sqlx::query_scalar::<_, Uuid>(
+                "INSERT INTO app.user_sessions \
+                 (user_id, token_hash, expires_at, rotated_from_session_id, device_label) \
+                 VALUES ($1, sha256(convert_to($2, 'UTF8')), $3, $4, $5) RETURNING id",
+            )
+            .bind(user_id.as_uuid())
+            .bind(next_token)
+            .bind(expires_at)
+            .bind(predecessor_id)
+            .bind(device_label)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(storage_error)?;
+
+            transaction.commit().await.map_err(storage_error)?;
+            Ok(Some(SessionId::from_uuid(successor)))
+        }
+    }
+
+    fn revoke_session<'a>(
+        &'a self,
+        user_id: UserId,
+        token: &'a str,
+    ) -> impl std::future::Future<Output = Result<bool, SessionRepositoryError>> + Send + 'a {
+        async move {
+            let mut transaction = self.pool.begin().await.map_err(storage_error)?;
+            Self::set_user_context(&mut transaction, user_id).await?;
+
+            let result = sqlx::query(
+                "UPDATE app.user_sessions SET revoked_at = now() \
+                 WHERE user_id = $1 AND token_hash = sha256(convert_to($2, 'UTF8')) \
+                   AND revoked_at IS NULL",
+            )
+            .bind(user_id.as_uuid())
+            .bind(token)
+            .execute(&mut *transaction)
+            .await
+            .map_err(storage_error)?;
+
+            transaction.commit().await.map_err(storage_error)?;
+            Ok(result.rows_affected() == 1)
+        }
+    }
+
+    fn revoke_all_sessions(
+        &self,
+        user_id: UserId,
+    ) -> impl std::future::Future<Output = Result<u64, SessionRepositoryError>> + Send + '_ {
+        async move {
+            let mut transaction = self.pool.begin().await.map_err(storage_error)?;
+            Self::set_user_context(&mut transaction, user_id).await?;
+
+            let result = sqlx::query(
+                "UPDATE app.user_sessions SET revoked_at = now() \
+                 WHERE user_id = $1 AND revoked_at IS NULL",
+            )
+            .bind(user_id.as_uuid())
+            .execute(&mut *transaction)
+            .await
+            .map_err(storage_error)?;
+
+            transaction.commit().await.map_err(storage_error)?;
+            Ok(result.rows_affected())
+        }
+    }
+}
+
+/// Cryptographically unpredictable token issuer backed by the operating system RNG.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct UuidSessionTokenIssuer;
+
+impl SessionTokenIssuer for UuidSessionTokenIssuer {
+    fn issue(&self) -> SessionSecret {
+        // Four independent UUIDv4 values provide 488 bits of random payload.
+        // The raw value is never persisted; PostgreSQL stores only its SHA-256 digest.
+        let token = format!(
+            "{}{}{}{}",
+            Uuid::new_v4().simple(),
+            Uuid::new_v4().simple(),
+            Uuid::new_v4().simple(),
+            Uuid::new_v4().simple()
+        );
+        SessionSecret::from_issued_value(token)
+    }
+}
+
+fn storage_error(error: sqlx::Error) -> SessionRepositoryError {
+    tracing::error!(error = %error, "session persistence operation failed");
+    SessionRepositoryError
+}
