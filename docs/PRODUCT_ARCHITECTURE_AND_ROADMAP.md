@@ -473,3 +473,14 @@ Phase 1 has started on branch `phase-1/foundation`. The central agent context ma
 ### Remaining product decisions
 
 Initial institution/connector, desktop support, exact LMS credential/session renewal policy, Quera MVP status, Telegram delivery topology, hosting/region/budget, account recovery, retention, and notification defaults remain open. They must be resolved before the implementation slices that depend on them; agents must not silently invent decisions.
+
+
+## 17. Phase 2 execution baseline — identity and tenant safety
+
+Phase 2 follows the approved roadmap's identity-first sequence. The initial design artifacts are in `docs/domain/` and ADR 0006.
+
+Scope is intentionally limited to UImate users, profiles, provider-neutral external identities, revocable sessions, one-time account-link challenges, privileged role assignments, append-only audit events, and user-scoped RLS. Academic entities and LMS credential persistence are excluded until later phases and their decisions are approved.
+
+Implementation must include a non-superuser database role in integration tests, transaction-local user context, cross-user read/write denial, missing-context denial, session revocation/rotation tests, and Telegram identity proof/replay tests. RLS is defense in depth; application authorization remains mandatory.
+
+Open product decisions remain: passkey/password/SSO method, recovery, session lifetime, support access policy, initial institution, and data retention. Do not silently choose these in code.
