@@ -582,7 +582,7 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
         .await
         .expect("grant security metadata reads");
     sqlx::query(
-        "GRANT INSERT ON app.role_assignments, app.security_event_outbox TO uimate_security_test",
+        "GRANT INSERT ON app.role_assignments, app.audit_events TO uimate_security_test",
     )
     .execute(&pool)
     .await
@@ -987,28 +987,6 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
             .is_err(),
         "security operator must not have access to session secrets or records"
     );
-    let outbox_count: i64 = sqlx::query_scalar("SELECT count(*) FROM app.security_event_outbox")
-        .fetch_one(&pool)
-        .await
-        .expect("count pending security audit events");
-    assert_eq!(
-        outbox_count, 3,
-        "successful privileged role changes must enqueue audit events"
-    );
-
-    let outbox_dispatcher = PgSecurityEventOutbox::new(pool.clone(), audit_pool.clone());
-    let dispatched = outbox_dispatcher
-        .dispatch_once(32)
-        .await
-        .expect("dispatch transactional role audit outbox");
-    assert_eq!(dispatched.delivered, 3);
-    assert_eq!(dispatched.failed, 0);
-    let second_pass = outbox_dispatcher
-        .dispatch_once(32)
-        .await
-        .expect("second outbox pass is idempotent");
-    assert_eq!(second_pass.delivered, 0);
-
     let audit_count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM app.audit_events WHERE action IN ('security.role.grant', 'security.role.revoke')",
     ).fetch_one(&pool).await.expect("verify role changes were audited");
