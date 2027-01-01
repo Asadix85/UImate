@@ -5,7 +5,8 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgPool, Postgres, Transaction};
 use uimate_application::sessions::{
-    SessionClock, SessionRepository, SessionRepositoryError, SessionSecret, SessionTokenIssuer,
+    SessionClock, SessionPrincipal, SessionRepository, SessionRepositoryError, SessionSecret,
+    SessionTokenIssuer,
 };
 use uimate_domain::{SessionId, UserId};
 use uuid::Uuid;
@@ -53,6 +54,36 @@ impl PgSessionRepository {
 // Keep the explicit Send future contract required by the application port.
 #[allow(clippy::manual_async_fn)]
 impl SessionRepository for PgSessionRepository {
+    fn resolve_session<'a>(
+        &'a self,
+        token: &'a str,
+    ) -> impl std::future::Future<Output = Result<Option<SessionPrincipal>, SessionRepositoryError>> + Send + 'a {
+        async move {
+            if token.is_empty() || token.len() > 256 {
+                return Ok(None);
+            }
+
+            // This SECURITY DEFINER function is owned by the isolated NOLOGIN
+            // uimate_auth_lookup role. It returns only the active session principal;
+            // app.user_id is set transaction-locally only after this lookup succeeds.
+            let row = sqlx::query_as::<_, (Uuid, Uuid, DateTime<Utc>)>(
+                "SELECT session_id, user_id, expires_at FROM app.resolve_session($1)",
+            )
+            .bind(token)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(storage_error)?;
+
+            Ok(row.map(|(session_id, user_id, expires_at)| {
+                SessionPrincipal::new(
+                    SessionId::from_uuid(session_id),
+                    UserId::from_uuid(user_id),
+                    expires_at,
+                )
+            }))
+        }
+    }
+
     fn create_session<'a>(
         &'a self,
         user_id: UserId,
