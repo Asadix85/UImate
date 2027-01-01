@@ -261,21 +261,31 @@ Before reporting completion:
 - No runtime tests, penetration tests, load tests or usability studies were performed.
 - No legacy production/database/deployment changes were made.
 
-### Phase 1 — in progress
+### Phase 1 — engineering foundation implemented; final advisory audit pending
 
 - [x] Product owner confirmed clean start; no legacy data migration.
 - [x] Dedicated branch created: `phase-1/foundation`.
 - [x] Central agent context map added.
 - [x] Initial ADR set drafted and indexed (product-owner review of open items remains pending).
-- [x] Initial Rust workspace manifests and crate boundaries scaffolded (compilation not yet verified).
-- [x] pnpm workspace and React/Vite RTL-first shell scaffolded (install/build not yet verified; lockfile still required).
-- [x] Local PostgreSQL Compose service and setup notes added (container startup not yet verified).
-- [x] Axum liveness/readiness endpoints scaffolded (runtime checks not yet verified).
-- [ ] Lockfiles generated and dependency graph reviewed.
-- [ ] Local PostgreSQL and migration workflow verified from a clean checkout.
-- [ ] Health/readiness, tracing and OpenAPI verified; OpenAPI remains to be added.
-- [ ] CI and security checks verified.
-- [ ] RTL/LTR frontend foundation visually and accessibly verified.
+- [x] Rust workspace and crate boundaries compile; Clippy passes with warnings denied.
+- [x] pnpm workspace, React/Vite RTL-first shell, frozen install, TypeScript check and production build pass.
+- [x] PostgreSQL Compose service and setup notes added; fresh PostgreSQL 17 service database migration test passes in CI (local workstation Compose startup remains unverified).
+- [x] Axum liveness/readiness, generated OpenAPI route, and JSON structured tracing compile; OpenAPI schema and DB migration tests pass.
+- [x] Cargo.lock and pnpm-lock.yaml generated, committed, and checked with locked/frozen installs.
+- [x] Fresh PostgreSQL migration execution verified in CI.
+- [x] Health/readiness and OpenAPI schema tests pass; structured tracing is wired.
+- [x] CI: Rust fmt, Clippy, Rust tests, frontend build, pnpm audit and Gitleaks pass on the prior baseline commit; locked/frozen rerun passes on the current Phase 1 base.
+- [ ] Rust cargo-audit job on current Phase 1 head is pending.
+- [ ] Local Compose startup and browser-based visual/WCAG review remain deferred; no conformance claim is made.
+
+### Phase 2 — in progress (`phase-2/identity-and-tenant-safety`)
+
+- [x] Identity/tenancy glossary, schema proposal, ERD and security test plan drafted.
+- [x] ADR 0006 records identity separation, session hashing, Telegram verification constraints and RLS defense-in-depth.
+- [ ] Implement identity schema migration and RLS policies.
+- [ ] Add non-superuser cross-user isolation tests.
+- [ ] Implement domain/application identity contracts.
+- [ ] Implement session lifecycle and account-link challenge use cases after authentication/recovery decisions are approved.
 
 ## 13. Authoritative project documents
 
@@ -284,6 +294,9 @@ Before reporting completion:
 - Phase 0 discovery report: `docs/PHASE_0_DISCOVERY_REPORT.md`
 - Architecture decisions: `docs/adr/`
 - Security plans and threat models: `docs/security/`
+- Domain glossary, ERD, identity and tenancy model: `docs/domain/`
+- Phase 1 verification: `docs/PHASE_1_FOUNDATION_REPORT.md`
+- Phase 2 plan: `docs/PHASE_2_PLAN.md`
 - UX journeys and design system: `docs/ux/`
 
 If this file conflicts with an accepted ADR, the ADR controls the specific decision and this file must be updated in the same change.
