@@ -91,7 +91,7 @@ impl PgSyncRepository {
     ///
     /// # Errors
     /// Returns a database error when the run is not active, ownership fails or persistence fails.
-    #[allow(clippy::too_many_lines)]
+    #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
     pub async fn commit_page(
         &self,
         user_id: UserId,
