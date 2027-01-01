@@ -79,14 +79,14 @@ impl JobLease {
     }
 }
 
-/// PostgreSQL durable queue. Use a dedicated worker database login.
+/// Least-privilege job scheduling adapter. Its pool should use the INSERT-only scheduler role.
 #[derive(Clone)]
-pub struct PgDurableJobQueue {
+pub struct PgDurableJobScheduler {
     pool: PgPool,
 }
 
-impl PgDurableJobQueue {
-    /// Creates a queue adapter from the worker database pool.
+impl PgDurableJobScheduler {
+    /// Creates a scheduler from a dedicated enqueue-only database pool.
     #[must_use]
     pub const fn new(pool: PgPool) -> Self {
         Self { pool }
@@ -106,10 +106,10 @@ impl PgDurableJobQueue {
         max_attempts: i32,
     ) -> Result<Uuid, sqlx::Error> {
         let row = sqlx::query(
-            "INSERT INTO app.durable_jobs \
-             (queue_name, job_type, payload, dedupe_key, run_at, max_attempts) \
-             VALUES ($1, $2, $3, $4, $5, $6) \
-             ON CONFLICT (dedupe_key) DO UPDATE SET dedupe_key = EXCLUDED.dedupe_key \
+            "INSERT INTO app.durable_jobs \\
+             (queue_name, job_type, payload, dedupe_key, run_at, max_attempts) \\
+             VALUES ($1, $2, $3, $4, $5, $6) \\
+             ON CONFLICT (dedupe_key) DO UPDATE SET dedupe_key = EXCLUDED.dedupe_key \\
              RETURNING id",
         )
         .bind(queue_name)
@@ -121,6 +121,20 @@ impl PgDurableJobQueue {
         .fetch_one(&self.pool)
         .await?;
         row.try_get("id")
+    }
+}
+
+/// PostgreSQL durable queue. Use a dedicated worker database login.
+#[derive(Clone)]
+pub struct PgDurableJobQueue {
+    pool: PgPool,
+}
+
+impl PgDurableJobQueue {
+    /// Creates a queue adapter from the worker database pool.
+    #[must_use]
+    pub const fn new(pool: PgPool) -> Self {
+        Self { pool }
     }
 
     /// Claims due jobs for one queue. Expired leases can be reclaimed after a crash.
