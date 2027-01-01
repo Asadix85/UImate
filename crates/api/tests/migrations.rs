@@ -1,16 +1,27 @@
 //! Integration tests for the PostgreSQL migration set.
 
-use std::{path::PathBuf, str::FromStr};
+use std::{future::Future, path::PathBuf, str::FromStr};
 
 use chrono::Duration;
 use sqlx::{
     Row,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
-use uimate_application::sessions::{SessionError, SessionPolicy, SessionService};
-use uimate_domain::UserId;
-use uimate_infrastructure::sessions::{
-    PgSessionRepository, SystemSessionClock, UuidSessionTokenIssuer,
+use uimate_application::{
+    account_links::{
+        AccountLinkService, CompleteLinkOutcome, LinkChallengePolicy, ProviderProofVerifier,
+        ProviderVerificationError, VerifiedProviderSubject, UnlinkOutcome,
+    },
+    audit::{AuditEvent, AuditOutcome, AuditWriter},
+    roles::{PrivilegedRole, RoleChangeOutcome, RoleManagementService},
+    sessions::{SessionError, SessionPolicy, SessionService},
+};
+use uimate_domain::{ProviderKey, UserId};
+use uimate_infrastructure::{
+    account_links::{PgAccountLinkRepository, SystemAccountLinkClock, UuidLinkChallengeIssuer},
+    audit::PgAuditWriter,
+    roles::PgRoleAssignmentRepository,
+    sessions::{PgSessionRepository, SystemSessionClock, UuidSessionTokenIssuer},
 };
 
 #[tokio::test]
@@ -393,5 +404,299 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .await
         .expect("rollback session privilege transaction");
 
+    pool.close().await;
+}
+
+
+#[derive(Debug, Clone, Copy)]
+struct TestProviderVerifier;
+
+impl ProviderProofVerifier for TestProviderVerifier {
+    fn verify<'a>(
+        &'a self,
+        _provider: &'a ProviderKey,
+        challenge: &'a str,
+        proof: &'a str,
+    ) -> impl Future<Output = Result<VerifiedProviderSubject, ProviderVerificationError>> + Send + 'a {
+        async move {
+            if proof != format!("verified:{challenge}") {
+                return Err(ProviderVerificationError::InvalidProof);
+            }
+            VerifiedProviderSubject::from_verified_provider("synthetic-provider-subject")
+        }
+    }
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
+    let database_url = std::env::var("DATABASE_URL")
+        .expect("DATABASE_URL must point to a disposable test database");
+    let pool = PgPoolOptions::new()
+        .max_connections(8)
+        .connect(&database_url)
+        .await
+        .expect("connect to test PostgreSQL");
+
+    let migrations_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
+    let migrator = sqlx::migrate::Migrator::new(migrations_dir.as_path())
+        .await
+        .expect("load SQL migrations");
+    migrator.run(&pool).await.expect("apply migrations");
+
+    for role_name in ["uimate_link_test", "uimate_audit_test", "uimate_security_test"] {
+        let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
+            .bind(role_name)
+            .fetch_one(&pool)
+            .await
+            .expect("check test role");
+        if exists {
+            let drop_owned = format!("DROP OWNED BY {role_name}");
+            let drop_role = format!("DROP ROLE {role_name}");
+            sqlx::query(&drop_owned).execute(&pool).await.expect("drop old test role grants");
+            sqlx::query(&drop_role).execute(&pool).await.expect("drop old test role");
+        }
+    }
+
+    sqlx::query("CREATE ROLE uimate_link_test LOGIN PASSWORD 'uimate_link_test_pw' NOSUPERUSER NOBYPASSRLS")
+        .execute(&pool).await.expect("create account-link runtime role");
+    sqlx::query("GRANT USAGE ON SCHEMA app TO uimate_link_test")
+        .execute(&pool).await.expect("grant account-link schema usage");
+    sqlx::query("GRANT SELECT ON app.users, app.account_link_challenges, app.external_identities TO uimate_link_test")
+        .execute(&pool).await.expect("grant account-link reads");
+    sqlx::query("GRANT INSERT ON app.account_link_challenges, app.external_identities TO uimate_link_test")
+        .execute(&pool).await.expect("grant account-link inserts");
+    sqlx::query("GRANT UPDATE (consumed_at) ON app.account_link_challenges TO uimate_link_test")
+        .execute(&pool).await.expect("grant challenge consume only");
+    sqlx::query("GRANT DELETE ON app.external_identities TO uimate_link_test")
+        .execute(&pool).await.expect("grant identity unlink");
+    sqlx::query("GRANT EXECUTE ON FUNCTION app.current_user_id() TO uimate_link_test")
+        .execute(&pool).await.expect("grant account-link RLS helper");
+
+    sqlx::query("CREATE ROLE uimate_audit_test LOGIN PASSWORD 'uimate_audit_test_pw' NOSUPERUSER NOBYPASSRLS")
+        .execute(&pool).await.expect("create audit-only role");
+    sqlx::query("GRANT USAGE ON SCHEMA app TO uimate_audit_test")
+        .execute(&pool).await.expect("grant audit schema usage");
+    sqlx::query("GRANT INSERT ON app.audit_events TO uimate_audit_test")
+        .execute(&pool).await.expect("grant append-only audit insert");
+
+    sqlx::query("CREATE ROLE uimate_security_test LOGIN PASSWORD 'uimate_security_test_pw' NOSUPERUSER BYPASSRLS")
+        .execute(&pool).await.expect("create isolated security-operator role");
+    sqlx::query("GRANT USAGE ON SCHEMA app TO uimate_security_test")
+        .execute(&pool).await.expect("grant security schema usage");
+    sqlx::query("GRANT SELECT ON app.users, app.role_assignments TO uimate_security_test")
+        .execute(&pool).await.expect("grant security metadata reads");
+    sqlx::query("GRANT INSERT ON app.role_assignments, app.audit_events TO uimate_security_test")
+        .execute(&pool).await.expect("grant security inserts");
+    sqlx::query("GRANT UPDATE (revoked_at) ON app.role_assignments TO uimate_security_test")
+        .execute(&pool).await.expect("grant role revocation only");
+
+    let user_a = UserId::new();
+    let user_b = UserId::new();
+    let user_c = UserId::new();
+    for user in [user_a, user_b, user_c] {
+        sqlx::query("INSERT INTO app.users (id) VALUES ($1)")
+            .bind(user.as_uuid()).execute(&pool).await.expect("create synthetic test user");
+    }
+
+    let connect_as = |username: &'static str, password: &'static str| {
+        PgConnectOptions::from_str(&database_url)
+            .expect("parse database URL")
+            .username(username)
+            .password(password)
+    };
+
+    let link_pool = PgPoolOptions::new().max_connections(4)
+        .connect_with(connect_as("uimate_link_test", "uimate_link_test_pw"))
+        .await.expect("connect as account-link runtime role");
+    let link_service = AccountLinkService::new(
+        PgAccountLinkRepository::new(link_pool.clone()),
+        UuidLinkChallengeIssuer,
+        SystemAccountLinkClock,
+        TestProviderVerifier,
+        LinkChallengePolicy::new(Duration::minutes(5)).expect("valid challenge policy"),
+    );
+
+    let telegram = ProviderKey::parse("telegram").expect("valid provider");
+    let google = ProviderKey::parse("google").expect("valid provider");
+    let github = ProviderKey::parse("github").expect("valid provider");
+    let discord = ProviderKey::parse("discord").expect("valid provider");
+
+    let first_challenge = link_service.create_challenge(user_a, &telegram)
+        .await.expect("issue Telegram challenge");
+    let raw_challenge = first_challenge.secret().expose().to_owned();
+    let stored_hash: Vec<u8> = sqlx::query_scalar(
+        "SELECT challenge_hash FROM app.account_link_challenges \\
+         WHERE user_id = $1 AND provider = 'telegram' AND consumed_at IS NULL",
+    ).bind(user_a.as_uuid()).fetch_one(&pool).await.expect("read challenge digest");
+    let expected_hash: Vec<u8> = sqlx::query_scalar("SELECT sha256(convert_to($1, 'UTF8'))")
+        .bind(&raw_challenge).fetch_one(&pool).await.expect("calculate expected challenge digest");
+    assert_eq!(stored_hash, expected_hash, "only a challenge digest is persisted");
+    assert_ne!(stored_hash.as_slice(), raw_challenge.as_bytes());
+
+    let cross_user = link_service.complete(
+        user_b, &telegram, &raw_challenge, &format!("verified:{raw_challenge}"),
+    ).await.expect("cross-user challenge attempt is handled");
+    assert_eq!(cross_user, CompleteLinkOutcome::InvalidChallenge);
+
+    let proof = format!("verified:{raw_challenge}");
+    let (complete_a, complete_b) = tokio::join!(
+        link_service.complete(user_a, &telegram, &raw_challenge, &proof),
+        link_service.complete(user_a, &telegram, &raw_challenge, &proof),
+    );
+    let outcome_a = complete_a.expect("first concurrent callback result");
+    let outcome_b = complete_b.expect("second concurrent callback result");
+    assert_ne!(
+        matches!(outcome_a, CompleteLinkOutcome::Linked(_)),
+        matches!(outcome_b, CompleteLinkOutcome::Linked(_)),
+        "a challenge can be consumed exactly once under concurrency",
+    );
+    assert!(
+        [outcome_a, outcome_b].contains(&CompleteLinkOutcome::InvalidChallenge),
+        "the losing callback must see an invalid/consumed challenge",
+    );
+
+    let second_challenge = link_service.create_challenge(user_a, &google)
+        .await.expect("issue second provider challenge");
+    let second_secret = second_challenge.secret().expose().to_owned();
+    assert!(matches!(
+        link_service.complete(user_a, &google, &second_secret, &format!("verified:{second_secret}"))
+            .await.expect("link second provider"),
+        CompleteLinkOutcome::Linked(_)
+    ));
+    assert!(matches!(
+        link_service.unlink(user_a, &telegram).await.expect("unlink first identity"),
+        UnlinkOutcome::Unlinked(_)
+    ));
+    assert_eq!(
+        link_service.unlink(user_a, &google).await.expect("protect final identity"),
+        UnlinkOutcome::LastExternalIdentity,
+    );
+
+    let duplicate_challenge = link_service.create_challenge(user_b, &telegram)
+        .await.expect("issue challenge for already-claimed provider identity");
+    let duplicate_secret = duplicate_challenge.secret().expose().to_owned();
+    assert_eq!(
+        link_service.complete(
+            user_b, &telegram, &duplicate_secret, &format!("verified:{duplicate_secret}"),
+        ).await.expect("duplicate provider identity is handled"),
+        CompleteLinkOutcome::IdentityAlreadyLinked,
+    );
+
+    let expired_challenge = link_service.create_challenge(user_c, &github)
+        .await.expect("issue challenge that will expire");
+    let expired_secret = expired_challenge.secret().expose().to_owned();
+    sqlx::query(
+        "UPDATE app.account_link_challenges SET expires_at = now() - interval '1 second' \\
+         WHERE user_id = $1 AND provider = 'github' AND consumed_at IS NULL",
+    ).bind(user_c.as_uuid()).execute(&pool).await.expect("expire synthetic challenge");
+    assert_eq!(
+        link_service.complete(
+            user_c, &github, &expired_secret, &format!("verified:{expired_secret}"),
+        ).await.expect("expired challenge is handled"),
+        CompleteLinkOutcome::InvalidChallenge,
+    );
+
+    let old_discord = link_service.create_challenge(user_c, &discord)
+        .await.expect("issue first Discord challenge");
+    let old_secret = old_discord.secret().expose().to_owned();
+    let new_discord = link_service.create_challenge(user_c, &discord)
+        .await.expect("supersede previous Discord challenge");
+    let new_secret = new_discord.secret().expose().to_owned();
+    assert_eq!(
+        link_service.complete(
+            user_c, &discord, &old_secret, &format!("verified:{old_secret}"),
+        ).await.expect("superseded challenge is handled"),
+        CompleteLinkOutcome::InvalidChallenge,
+    );
+    assert!(matches!(
+        link_service.complete(
+            user_c, &discord, &new_secret, &format!("verified:{new_secret}"),
+        ).await.expect("latest challenge succeeds"),
+        CompleteLinkOutcome::Linked(_)
+    ));
+
+    let audit_pool = PgPoolOptions::new().max_connections(2)
+        .connect_with(connect_as("uimate_audit_test", "uimate_audit_test_pw"))
+        .await.expect("connect as audit-only role");
+    let audit_writer = PgAuditWriter::new(audit_pool.clone());
+    let event = AuditEvent::new(
+        Some(user_a), "test.identity.link", Some("user".to_owned()),
+        Some(user_a.as_uuid().to_string()), AuditOutcome::Success, None, "{}",
+    ).expect("valid audit event");
+    audit_writer.append(&event).await.expect("append audit event with dedicated role");
+    assert!(sqlx::query("SELECT id FROM app.audit_events LIMIT 1")
+        .fetch_optional(&audit_pool).await.is_err(), "audit writer cannot read audit rows");
+    assert!(sqlx::query("UPDATE app.audit_events SET action = 'tampered'")
+        .execute(&audit_pool).await.is_err(), "audit writer cannot update audit rows");
+    assert!(sqlx::query("DELETE FROM app.audit_events")
+        .execute(&audit_pool).await.is_err(), "audit writer cannot delete audit rows");
+    assert!(sqlx::query(
+        "INSERT INTO app.audit_events(action, outcome) VALUES ('forged', 'success')",
+    ).execute(&link_pool).await.is_err(), "ordinary account-link role cannot write audit rows");
+
+    // Seed two admins as the database owner; all subsequent mutations use the
+    // separate, narrowly granted security-operator login.
+    sqlx::query(
+        "INSERT INTO app.role_assignments (user_id, role_key) VALUES ($1, 'admin'), ($2, 'admin')",
+    ).bind(user_a.as_uuid()).bind(user_c.as_uuid())
+        .execute(&pool).await.expect("seed synthetic administrator fixtures");
+
+    let security_pool = PgPoolOptions::new().max_connections(4)
+        .connect_with(connect_as("uimate_security_test", "uimate_security_test_pw"))
+        .await.expect("connect as security operator");
+    let role_service = RoleManagementService::new(PgRoleAssignmentRepository::new(security_pool.clone()));
+    assert_eq!(
+        role_service.grant(user_a, user_a, PrivilegedRole::Admin).await
+            .expect("self-grant is denied"),
+        RoleChangeOutcome::NotAuthorized,
+    );
+    assert_eq!(
+        role_service.grant(user_a, user_b, PrivilegedRole::SupportAgent).await
+            .expect("grant support role"),
+        RoleChangeOutcome::Granted,
+    );
+    assert_eq!(
+        role_service.grant(user_a, user_b, PrivilegedRole::SupportAgent).await
+            .expect("duplicate grant is handled"),
+        RoleChangeOutcome::AlreadyAssigned,
+    );
+    assert_eq!(
+        role_service.revoke(user_a, user_b, PrivilegedRole::SupportAgent).await
+            .expect("revoke support role"),
+        RoleChangeOutcome::Revoked,
+    );
+
+    let (revoke_a, revoke_c) = tokio::join!(
+        role_service.revoke(user_a, user_c, PrivilegedRole::Admin),
+        role_service.revoke(user_c, user_a, PrivilegedRole::Admin),
+    );
+    let result_a = revoke_a.expect("administrator A revocation result");
+    let result_c = revoke_c.expect("administrator C revocation result");
+    assert_ne!(
+        result_a == RoleChangeOutcome::Revoked,
+        result_c == RoleChangeOutcome::Revoked,
+        "concurrent mutual revocation must leave exactly one administrator",
+    );
+    assert!(
+        [result_a, result_c].contains(&RoleChangeOutcome::NotAuthorized),
+        "the administrator revoked by the winner must lose authority before its write",
+    );
+    let active_admins: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM app.role_assignments WHERE role_key = 'admin' AND revoked_at IS NULL",
+    ).fetch_one(&pool).await.expect("count active administrators");
+    assert_eq!(active_admins, 1, "concurrent revocations must not remove every administrator");
+
+    assert!(sqlx::query("SELECT * FROM app.user_sessions")
+        .fetch_all(&security_pool).await.is_err(),
+        "security operator must not have access to session secrets or records");
+    let audit_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM app.audit_events WHERE action IN ('security.role.grant', 'security.role.revoke')",
+    ).fetch_one(&pool).await.expect("verify role changes were audited");
+    assert_eq!(audit_count, 2, "successful role changes and their audit rows commit together");
+
+    security_pool.close().await;
+    audit_pool.close().await;
+    link_pool.close().await;
     pool.close().await;
 }
