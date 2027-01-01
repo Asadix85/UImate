@@ -462,6 +462,8 @@ mod tests {
 
     static MIGRATIONS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../migrations");
 
+    // The fixture intentionally exercises migrations, persistence, audit and replay in one flow.
+    #[allow(clippy::too_many_lines)]
     #[tokio::test]
     async fn oidc_identity_link_is_bound_to_one_consumed_user_transaction() {
         let Ok(database_url) = env::var("UIMATE_TEST_DATABASE_URL") else {
@@ -556,7 +558,7 @@ mod tests {
             )
             .await
             .expect("reject replayed OIDC account-link transaction");
-        assert_eq!(replay, CompleteLinkOutcome::InvalidChallenge);
+        assert!(matches!(replay, CompleteLinkOutcome::InvalidChallenge));
 
         let linked_count: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM app.external_identities WHERE user_id = $1 AND provider = $2 AND provider_subject = $3",
