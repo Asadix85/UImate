@@ -97,8 +97,7 @@ impl InstitutionSsoConfig {
     /// Validates the config's audience contract against the registered client ID.
     #[must_use]
     pub fn has_supported_audience(&self) -> bool {
-        self.allowed_audiences.len() == 1
-            && self.allowed_audiences.first() == Some(&self.client_id)
+        self.allowed_audiences.len() == 1 && self.allowed_audiences.first() == Some(&self.client_id)
     }
 }
 
