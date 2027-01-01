@@ -12,6 +12,7 @@ use uimate_application::{
         AccountLinkService, CompleteLinkOutcome, LinkChallengePolicy, ProviderProofVerifier,
         ProviderVerificationError, UnlinkOutcome, VerifiedProviderSubject,
     },
+    academic::{AcademicEventDraft, AcademicEventType, ManualTaskDraft, TaskPriority},
     audit::{AuditEvent, AuditOutcome, AuditWriter},
     connectors::{ConnectorRecord, SyncCursor, SyncResource},
     roles::{PrivilegedRole, RoleChangeOutcome, RoleManagementService, RoleQueryService},
@@ -21,6 +22,7 @@ use uimate_domain::{ProviderKey, UserId};
 use uimate_infrastructure::{
     account_links::{PgAccountLinkRepository, SystemAccountLinkClock, UuidLinkChallengeIssuer},
     audit::PgAuditWriter,
+    academic::PgAcademicRepository,
     jobs::{PgDurableJobQueue, PgDurableJobScheduler},
     outbox::PgSecurityEventOutbox,
     roles::{PgRoleAssignmentRepository, PgRoleQueryRepository},
@@ -1184,6 +1186,18 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
     .execute(&pool)
     .await
     .expect("grant user-scoped sync operations");
+    sqlx::query(
+        "GRANT SELECT, INSERT, UPDATE ON app.academic_courses, app.academic_assignments, \
+         app.manual_tasks, app.academic_announcements, app.academic_events \
+         TO uimate_sync_test",
+    )
+    .execute(&pool)
+    .await
+    .expect("grant user-scoped academic operations");
+    sqlx::query("GRANT INSERT ON app.academic_change_events TO uimate_sync_test")
+        .execute(&pool)
+        .await
+        .expect("grant academic change-feed append");
 
     let user_a = UserId::new();
     let user_b = UserId::new();
@@ -1306,6 +1320,75 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
     .await
     .expect("count idempotent connector records");
     assert_eq!(record_count, 1);
+
+    let course_id: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO app.academic_courses \
+         (user_id, connector_account_id, source_external_id, course_code, title) \
+         VALUES ($1, $2, 'course-101', 'CE101', 'Synthetic Algorithms') RETURNING id",
+    )
+    .bind(user_a.as_uuid())
+    .bind(account_a)
+    .fetch_one(&pool)
+    .await
+    .expect("create synthetic academic course");
+
+    let academic = PgAcademicRepository::new(sync_pool.clone());
+    let task = ManualTaskDraft::new(
+        "Review algorithm notes",
+        Some("Prepare for the next class".to_owned()),
+        Some(uimate_application::academic::CourseId::from_uuid(course_id)),
+        None,
+        TaskPriority::High,
+    )
+    .expect("validate manual task");
+    let task_id = academic
+        .create_manual_task(user_a, &task)
+        .await
+        .expect("create user-owned manual task");
+    assert!(
+        academic
+            .complete_manual_task(user_a, task_id)
+            .await
+            .expect("complete manual task")
+    );
+    assert!(
+        !academic
+            .complete_manual_task(user_a, task_id)
+            .await
+            .expect("completion is idempotent")
+    );
+
+    let event_start = chrono::Utc::now();
+    let event = AcademicEventDraft::new(
+        "Study group",
+        None,
+        Some(uimate_application::academic::CourseId::from_uuid(course_id)),
+        AcademicEventType::Personal,
+        event_start,
+        Some(event_start + chrono::Duration::hours(1)),
+        false,
+        Some("Library".to_owned()),
+    )
+    .expect("validate manual event");
+    academic
+        .create_manual_event(user_a, &event)
+        .await
+        .expect("create user-owned calendar event");
+    let feed = academic
+        .dashboard_feed(
+            user_a,
+            event_start - chrono::Duration::hours(1),
+            event_start + chrono::Duration::hours(2),
+            50,
+        )
+        .await
+        .expect("load unified academic feed");
+    assert!(feed.iter().any(|item| item.item_type == "manual_task"));
+    assert!(feed.iter().any(|item| item.item_type == "event"));
+    assert_eq!(
+        academic.list_courses(user_a).await.expect("list own courses").len(),
+        1
+    );
 
     let mut user_scope = sync_pool
         .begin()
