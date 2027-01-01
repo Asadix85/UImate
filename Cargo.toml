@@ -16,6 +16,7 @@ publish = false
 
 [workspace.dependencies]
 axum = "0.8.9"
+chrono = "0.4"
 dotenvy = "0.15"
 serde = { version = "1", features = ["derive"] }
 sqlx = { version = "0.9.1", default-features = false, features = [

@@ -1,8 +1,17 @@
 //! Integration tests for the PostgreSQL migration set.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, str::FromStr};
 
-use sqlx::{Row, postgres::PgPoolOptions};
+use chrono::Duration;
+use sqlx::{
+    Row,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
+use uimate_application::sessions::{SessionError, SessionPolicy, SessionService};
+use uimate_domain::UserId;
+use uimate_infrastructure::sessions::{
+    PgSessionRepository, SystemSessionClock, UuidSessionTokenIssuer,
+};
 
 #[tokio::test]
 async fn migrations_apply_to_empty_postgres_database() {
@@ -74,7 +83,7 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
             .expect("drop previous RLS test role");
     }
 
-    sqlx::query("CREATE ROLE uimate_rls_test NOLOGIN")
+    sqlx::query("CREATE ROLE uimate_rls_test LOGIN PASSWORD 'uimate_test_role_pw'")
         .execute(&pool)
         .await
         .expect("create non-superuser RLS test role");
@@ -125,6 +134,127 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .execute(&pool)
         .await
         .expect("create user B profile");
+
+    let first_user_id =
+        UserId::from_uuid(uuid::Uuid::parse_str(&user_a).expect("synthetic user A id is a UUID"));
+    let second_user_id =
+        UserId::from_uuid(uuid::Uuid::parse_str(&user_b).expect("synthetic user B id is a UUID"));
+
+    // Exercise the real adapter over a direct, non-superuser login rather than
+    // relying only on SET ROLE in a superuser-owned test connection.
+    let role_options = PgConnectOptions::from_str(&database_url)
+        .expect("parse test database URL")
+        .username("uimate_rls_test")
+        .password("uimate_test_role_pw");
+    let role_pool = PgPoolOptions::new()
+        .max_connections(4)
+        .connect_with(role_options)
+        .await
+        .expect("connect through least-privilege session runtime role");
+
+    let session_service = SessionService::new(
+        PgSessionRepository::new(role_pool.clone()),
+        UuidSessionTokenIssuer,
+        SystemSessionClock,
+        SessionPolicy::new(Duration::hours(1)).expect("valid test session policy"),
+    );
+
+    let first = session_service
+        .create(first_user_id, Some("CI integration test".to_owned()))
+        .await
+        .expect("create session using the runtime role");
+    let first_token = first.token().expose().to_owned();
+
+    let stored_hash: Vec<u8> =
+        sqlx::query_scalar("SELECT token_hash FROM app.user_sessions WHERE id = $1")
+            .bind(first.id().as_uuid())
+            .fetch_one(&pool)
+            .await
+            .expect("read stored token digest as database owner");
+    let expected_hash: Vec<u8> = sqlx::query_scalar("SELECT sha256(convert_to($1, 'UTF8'))")
+        .bind(&first_token)
+        .fetch_one(&pool)
+        .await
+        .expect("compute expected SHA-256 digest in PostgreSQL");
+    assert_eq!(
+        stored_hash, expected_hash,
+        "only the SHA-256 digest is stored"
+    );
+    assert_ne!(stored_hash.as_slice(), first_token.as_bytes());
+
+    let cross_user_rotation = session_service
+        .rotate(second_user_id, &first_token, None)
+        .await;
+    assert!(
+        matches!(cross_user_rotation, Err(SessionError::InvalidSession)),
+        "a different user must not rotate the session"
+    );
+
+    let (rotation_a, rotation_b) = tokio::join!(
+        session_service.rotate(first_user_id, &first_token, None),
+        session_service.rotate(first_user_id, &first_token, None)
+    );
+    assert_ne!(
+        rotation_a.is_ok(),
+        rotation_b.is_ok(),
+        "concurrent database rotations must have exactly one winner"
+    );
+    let second = rotation_a.or(rotation_b).expect("one rotation succeeds");
+    let second_token = second.token().expose().to_owned();
+
+    assert!(
+        !session_service
+            .logout(first_user_id, &first_token)
+            .await
+            .expect("logout rotated predecessor"),
+        "the predecessor is already revoked"
+    );
+    assert!(
+        session_service
+            .logout(first_user_id, &second_token)
+            .await
+            .expect("logout current session")
+    );
+
+    let third = session_service
+        .create(first_user_id, None)
+        .await
+        .expect("create session before revoke-all");
+    let fourth = session_service
+        .create(first_user_id, None)
+        .await
+        .expect("create second session before revoke-all");
+    assert_eq!(
+        session_service
+            .revoke_all(first_user_id)
+            .await
+            .expect("revoke all sessions"),
+        2
+    );
+    assert!(
+        !session_service
+            .logout(first_user_id, third.token().expose())
+            .await
+            .expect("revoked third session"),
+    );
+    assert!(
+        !session_service
+            .logout(first_user_id, fourth.token().expose())
+            .await
+            .expect("revoked fourth session"),
+    );
+
+    sqlx::query("UPDATE app.users SET status = 'suspended' WHERE id = $1")
+        .bind(second_user_id.as_uuid())
+        .execute(&pool)
+        .await
+        .expect("suspend synthetic user B");
+    assert!(
+        session_service.create(second_user_id, None).await.is_err(),
+        "suspended users must not receive new sessions"
+    );
+
+    role_pool.close().await;
 
     let session_a: String = sqlx::query_scalar(
         "INSERT INTO app.user_sessions(user_id, token_hash, expires_at) VALUES ($1::uuid, decode(repeat('11', 32), 'hex'), now() + interval '1 day') RETURNING id::text",

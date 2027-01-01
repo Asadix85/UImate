@@ -19,7 +19,9 @@ Build a secure UImate identity boundary before connecting any LMS account or sto
 
 ### 2.3 Domain and application layer
 - Add typed IDs and domain invariants.
-- Define use cases for user creation, session lifecycle, external identity linking/unlinking, role lookup, and audit recording.
+- [x] Define provider-neutral session creation, rotation, logout and revoke-all use cases.
+- [x] Implement the PostgreSQL session repository and secure opaque token issuer.
+- [ ] Define use cases for user creation, external identity linking/unlinking, role lookup, and audit recording.
 - Keep HTTP, SQLx, and Telegram-specific logic in adapters.
 
 ### 2.4 Security tests
@@ -32,6 +34,18 @@ Build a secure UImate identity boundary before connecting any LMS account or sto
 - Add versioned identity endpoints only after the authentication mechanism and recovery flow are approved.
 - Keep provider callback handlers separate from ordinary user endpoints.
 - Update OpenAPI from the route contract; never accept unverified identity fields.
+
+## Session lifecycle implementation slice
+
+Branch: `phase-2.1/session-lifecycle`
+
+- Session lifetime is injected as configuration; no product default is chosen.
+- Rotation is one transaction: conditional predecessor revocation followed by successor insertion. A failed insert rolls back the revocation.
+- Concurrent refreshes serialize on the predecessor row; only one request can rotate it.
+- Every repository operation sets `app.user_id` transaction-locally. No tenant context is left on a pooled connection.
+- PostgreSQL stores SHA-256 token digests only; raw bearer values are returned once to the transport boundary.
+- Logout revokes one session; revoke-all revokes all non-revoked sessions for the user.
+- CI and PostgreSQL runtime-role integration tests passed on PR #4 (CI run 53158254757; Security run 53158254735). Production role provisioning and API wiring remain outstanding.
 
 ## Decisions still required before production authentication
 

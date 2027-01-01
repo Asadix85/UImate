@@ -175,7 +175,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
 dependencies = [
  "iana-time-zone",
+ "js-sys",
  "num-traits",
+ "wasm-bindgen",
  "windows-link 0.2.1",
 ]
 
@@ -1705,6 +1707,7 @@ name = "uimate-api"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "chrono",
  "dotenvy",
  "serde",
  "sqlx",
@@ -1712,12 +1715,21 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "uimate-application",
+ "uimate-domain",
+ "uimate-infrastructure",
  "utoipa",
+ "uuid",
 ]
 
 [[package]]
 name = "uimate-application"
 version = "0.1.0"
+dependencies = [
+ "chrono",
+ "tokio",
+ "uimate-domain",
+]
 
 [[package]]
 name = "uimate-domain"
@@ -1730,6 +1742,14 @@ dependencies = [
 [[package]]
 name = "uimate-infrastructure"
 version = "0.1.0"
+dependencies = [
+ "chrono",
+ "sqlx",
+ "tracing",
+ "uimate-application",
+ "uimate-domain",
+ "uuid",
+]
 
 [[package]]
 name = "unicode-bidi"
