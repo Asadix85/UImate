@@ -456,16 +456,39 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
                 .await
                 .expect("check test role");
         if exists {
-            let drop_owned = format!("DROP OWNED BY {role_name}");
-            let drop_role = format!("DROP ROLE {role_name}");
-            sqlx::query(&drop_owned)
-                .execute(&pool)
-                .await
-                .expect("drop old test role grants");
-            sqlx::query(&drop_role)
-                .execute(&pool)
-                .await
-                .expect("drop old test role");
+            match role_name {
+                "uimate_link_test" => {
+                    sqlx::query("DROP OWNED BY uimate_link_test")
+                        .execute(&pool)
+                        .await
+                        .expect("drop old account-link role grants");
+                    sqlx::query("DROP ROLE uimate_link_test")
+                        .execute(&pool)
+                        .await
+                        .expect("drop old account-link test role");
+                }
+                "uimate_audit_test" => {
+                    sqlx::query("DROP OWNED BY uimate_audit_test")
+                        .execute(&pool)
+                        .await
+                        .expect("drop old audit role grants");
+                    sqlx::query("DROP ROLE uimate_audit_test")
+                        .execute(&pool)
+                        .await
+                        .expect("drop old audit test role");
+                }
+                "uimate_security_test" => {
+                    sqlx::query("DROP OWNED BY uimate_security_test")
+                        .execute(&pool)
+                        .await
+                        .expect("drop old security role grants");
+                    sqlx::query("DROP ROLE uimate_security_test")
+                        .execute(&pool)
+                        .await
+                        .expect("drop old security test role");
+                }
+                _ => unreachable!("role names are from the fixed test list"),
+            }
         }
     }
 
