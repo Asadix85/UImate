@@ -224,7 +224,7 @@ impl ConnectorRecord {
 }
 
 /// A page returned by a connector.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct ConnectorPage {
     records: Vec<ConnectorRecord>,
     next_cursor: Option<SyncCursor>,
