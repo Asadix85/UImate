@@ -67,7 +67,14 @@ async fn ready(State(state): State<AppState>) -> Response {
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(live, ready, auth::current_session, auth::rotate_session, auth::logout, auth::logout_all),
+    paths(
+        live,
+        ready,
+        auth::current_session,
+        auth::rotate_session,
+        auth::logout,
+        auth::logout_all
+    ),
     components(schemas(HealthResponse, auth::SessionResponse, auth::AuthErrorResponse)),
     info(
         title = "UImate API",
@@ -105,7 +112,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let app_origin = env::var("APP_ORIGIN").ok();
     if app_origin.is_none() {
-        tracing::warn!("APP_ORIGIN is unset; state-changing authentication endpoints will reject requests");
+        tracing::warn!(
+            "APP_ORIGIN is unset; state-changing authentication endpoints will reject requests"
+        );
     }
     let auth_state = auth::AuthState::new(database.clone(), app_origin.as_deref())?;
     let state = AppState { database };
