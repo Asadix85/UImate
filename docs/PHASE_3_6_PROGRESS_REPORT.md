@@ -1,8 +1,9 @@
 # Phase 3.6 — Discoverable Passkey sign-in and atomic session issuance
 
-**Status:** implementation slice in progress; not production-ready  
+**Status:** merged into `main`; not production-ready  
 **Branch:** `phase-3.6/passkey-sign-in-session-issuance`  
-**Base:** `main` at `69a0b27c223ad818f25fb07db11a1a74e5d76e6d`
+**Merged commit:** `5d60b3a3233f33bd2120bc0c3dceadf827224945`  
+**PR:** [#15](https://github.com/Asadix85/UImate/pull/15)
 
 ## Objective
 
@@ -29,9 +30,10 @@ Do not change registration to require resident keys globally. Keep a supported f
 
 ## Verification
 
-- GitHub Actions CI on an earlier branch head failed at `cargo fmt --check`; the exact reported rustfmt changes were applied.
-- Security workflow passed on the earlier commit `7898d08dc4e689e1afd7b27b41cbd71a35a38ee9`.
-- A final CI/Security result for the latest docs-updated SHA is still required. Do not infer success from earlier commits.
+- Final PR head `2d26253d05ca0f5b23f6154e06ee2db8f1f0914f` passed CI run `53201048550` and Security run `53201048544`.
+- CI passed formatting, strict Clippy, workspace tests including PostgreSQL migrations/integration tests, frontend typecheck/build and pnpm audit.
+- Security passed Gitleaks and cargo-audit.
+- Added a PostgreSQL integration test for unbound challenge persistence, server-only state and malformed assertion rejection without session issuance. Full successful assertion/counter/session/outbox transaction coverage remains outstanding.
 - No local Rust test execution is claimed.
 
 ## Remaining work
@@ -47,4 +49,4 @@ Do not change registration to require resident keys globally. Keep a supported f
 
 ## Release boundary
 
-This branch is not a production login release. No real university credentials, production secrets, production deployment or beta cohort are configured or authorized.
+This merged implementation is not a production login release. No real university credentials, production secrets, production deployment or beta cohort are configured or authorized.
