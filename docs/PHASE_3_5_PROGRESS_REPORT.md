@@ -1,0 +1,49 @@
+# Phase 3.5 — Authenticated session HTTP boundary
+
+**Status:** implementation slice in progress; CI verification pending  
+**Branch:** `phase-3.5/auth-api-session-boundary`  
+**Parent:** Phase 3.4 passkey/OIDC foundations
+
+## Objective
+
+Expose the existing server-side session lifecycle through a narrow Axum boundary without inventing an authentication provider, creating unverified users, or allowing request bodies to choose a user identity.
+
+## Implemented in this slice
+
+- Added `crates/api/src/auth.rs` with a protected, versioned `/api/v1/auth` router.
+- Added session-cookie authentication middleware. It accepts exactly one `__Host-uimate_session` cookie, rejects malformed/duplicate cookie values, resolves the token through the existing SECURITY DEFINER session resolver, and attaches only a redacted in-memory authenticated-session object to the request.
+- Added `GET /api/v1/auth/session` to return the current session ID and expiry without exposing the bearer token.
+- Added `POST /api/v1/auth/session/rotate` to atomically revoke the predecessor and issue a successor through the existing application SessionService.
+- Added `POST /api/v1/auth/logout` and `POST /api/v1/auth/logout-all`.
+- Cookies are host-only `__Host-` cookies with `Secure; HttpOnly; SameSite=Lax; Path=/`, a 30-day Max-Age, and no Domain attribute.
+- State-changing endpoints require an exact Origin match against normalized `APP_ORIGIN`. Missing APP_ORIGIN disables mutations; malformed configured origins fail API startup. No wildcard or suffix matching is used.
+- Auth responses are marked `Cache-Control: no-store`; generic error codes avoid exposing persistence details.
+- Added OpenAPI entries and tests for cookie parsing, duplicate/malformed cookie rejection, exact Origin checks, and allowed-origin configuration.
+- Documented `APP_ORIGIN` in `.env.example` and updated the README project status.
+
+## Deliberately not implemented
+
+- No public endpoint creates a session from unverified input. Session issuance must be wired only to a completed Passkey or verified institutional OIDC identity.
+- No OIDC sign-in route is enabled yet: there is no approved institutional issuer/client configuration or secret-manager adapter in the current deployment environment.
+- No account auto-provisioning, email-based identity linking, or Telegram-only primary authentication.
+- No authenticated Passkey enrollment endpoints in this slice; they require a complete profile/credential authorization policy and audit-event emission.
+- No idle-session sliding window. The existing policy here is a 30-day absolute lifetime; idle expiry and device-management UI require a separate reviewed lifecycle extension.
+- Session lifecycle audit/outbox event production is not yet wired. These routes are not production-ready until that requirement is closed.
+- Dedicated PostgreSQL integration tests for Passkey repository transactions and OIDC transaction consume/encryption are still outstanding from Phase 3.4.
+
+## Verification
+
+- Unit tests are included in the API crate for cookie and Origin boundary helpers.
+- CI must verify formatting, Clippy with warnings denied, workspace tests, PostgreSQL integration tests, frontend checks, and security scans on this branch.
+- No local test execution is claimed; GitHub Actions is the verification authority for this environment.
+
+## Exit criteria
+
+1. All CI and security workflows pass on the final Phase 3.5 head.
+2. Route/middleware tests prove unauthenticated denial, duplicate-cookie denial, exact-Origin enforcement, token rotation single-use behavior and logout revocation.
+3. PostgreSQL tests prove current-session resolution and atomic rotation/revocation under the ordinary non-BYPASSRLS runtime role.
+4. Session lifecycle events are emitted durably to the security outbox without logging token material.
+5. Verified OIDC sign-in or Passkey authentication is connected to session issuance without account enumeration or implicit identity merging.
+6. A security review covers CSRF, cookie scope, session expiry, replay, concurrency and failure behavior.
+
+No PR merge, production deployment, beta, or use of real institutional credentials is authorized by this phase.
