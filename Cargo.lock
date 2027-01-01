@@ -1709,6 +1709,7 @@ dependencies = [
  "axum",
  "chrono",
  "dotenvy",
+ "serde_json",
  "serde",
  "sqlx",
  "tokio",
