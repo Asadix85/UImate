@@ -196,40 +196,37 @@ impl PgOidcTransactionRepository {
             Ok(secrets)
         });
 
-        match verified_secrets {
-            Ok(secrets) => {
-                append_security_event(
-                    &mut transaction,
-                    user_id,
-                    id,
-                    "oidc.transaction_consumed",
-                    "success",
-                    &format!("oidc.transaction_consumed:{id}"),
-                    serde_json::json!({"sso_config_id": sso_config_id, "account_link_flow": user_id.is_some()}),
-                )
-                .await?;
-                transaction.commit().await.map_err(storage_error)?;
-                Ok(Some(OidcTransactionGrant {
-                    sso_config_id,
-                    user_id,
-                    pkce_verifier: secrets.pkce_verifier,
-                    nonce: secrets.nonce,
-                }))
-            }
-            Err(_) => {
-                append_security_event(
-                    &mut transaction,
-                    user_id,
-                    id,
-                    "oidc.transaction_rejected",
-                    "denied",
-                    &format!("oidc.transaction_rejected:{id}"),
-                    serde_json::json!({"sso_config_id": sso_config_id, "reason": "protocol_secret_validation_failed"}),
-                )
-                .await?;
-                transaction.commit().await.map_err(storage_error)?;
-                Err(OidcTransactionError)
-            }
+        if let Ok(secrets) = verified_secrets {
+            append_security_event(
+                &mut transaction,
+                user_id,
+                id,
+                "oidc.transaction_consumed",
+                "success",
+                &format!("oidc.transaction_consumed:{id}"),
+                serde_json::json!({"sso_config_id": sso_config_id, "account_link_flow": user_id.is_some()}),
+            )
+            .await?;
+            transaction.commit().await.map_err(storage_error)?;
+            Ok(Some(OidcTransactionGrant {
+                sso_config_id,
+                user_id,
+                pkce_verifier: secrets.pkce_verifier,
+                nonce: secrets.nonce,
+            }))
+        } else {
+            append_security_event(
+                &mut transaction,
+                user_id,
+                id,
+                "oidc.transaction_rejected",
+                "denied",
+                &format!("oidc.transaction_rejected:{id}"),
+                serde_json::json!({"sso_config_id": sso_config_id, "reason": "protocol_secret_validation_failed"}),
+            )
+            .await?;
+            transaction.commit().await.map_err(storage_error)?;
+            Err(OidcTransactionError)
         }
     }
 }
@@ -331,11 +328,7 @@ mod tests {
             .connect(&database_url)
             .await
             .expect("connect to disposable PostgreSQL database");
-
-        let mut test_lock = pool
-            .begin()
-            .await
-            .expect("begin OIDC integration-test lock");
+        let mut test_lock = pool.begin().await.expect("begin OIDC test lock");
         sqlx::query("SELECT pg_advisory_xact_lock(741234, 20270101)")
             .execute(&mut *test_lock)
             .await
@@ -348,45 +341,19 @@ mod tests {
             .expect("load migrations");
         migrator.run(&pool).await.expect("apply migrations");
 
-        let institution_slug = format!("oidc-test-{}", Uuid::new_v4().simple());
-        let institution_id = sqlx::query_scalar::<_, Uuid>(
-            "INSERT INTO app.institutions (slug, display_name) VALUES ($1, 'OIDC integration test') RETURNING id",
-        )
-        .bind(&institution_slug)
-        .fetch_one(&pool)
-        .await
-        .expect("create test institution");
-        let redirect_uri = "https://uimate.example.edu/auth/oidc/callback";
-        let sso_config_id = sqlx::query_scalar::<_, Uuid>(
-            "INSERT INTO app.institution_sso_configs (institution_id, issuer_url, client_id, client_secret_ref, authorization_endpoint, token_endpoint, jwks_uri, redirect_uri, allowed_audiences, enabled) VALUES ($1, 'https://issuer.example.edu', 'uimate-test-client', 'env://UIMATE_TEST_OIDC_SECRET', 'https://issuer.example.edu/authorize', 'https://issuer.example.edu/token', 'https://issuer.example.edu/jwks', $2, ARRAY['uimate-test'], true) RETURNING id",
-        )
-        .bind(institution_id)
-        .bind(redirect_uri)
-        .fetch_one(&pool)
-        .await
-        .expect("create server-managed test OIDC configuration");
-
+        let (sso_config_id, redirect_uri) = create_test_sso_config(&pool).await;
         let state = format!("state-{}", Uuid::new_v4().simple());
         let nonce = format!("nonce-{}", Uuid::new_v4().simple());
         let verifier = format!("pkce-verifier-{}", Uuid::new_v4().simple());
-        let start = OidcAuthorizationStart {
-            authorization_url: url::Url::parse(
-                "https://issuer.example.edu/authorize?client_id=uimate-test-client",
-            )
-            .expect("valid authorization URL"),
-            state_hash: Sha256::digest(state.as_bytes()).to_vec(),
-            nonce_hash: Sha256::digest(nonce.as_bytes()).to_vec(),
-            pkce_verifier: verifier.clone(),
-            nonce: nonce.clone(),
-        };
-        let repository = PgOidcTransactionRepository::new(pool.clone(), &[0x42; 32])
-            .expect("valid encryption key");
+        let start = test_authorization_start(&state, &nonce, &verifier);
+        let repository =
+            PgOidcTransactionRepository::new(pool.clone(), &[0x42; 32]).expect("valid encryption key");
         let transaction_id = repository
             .create(
                 sso_config_id,
                 None,
                 &start,
-                redirect_uri,
+                &redirect_uri,
                 Utc::now() + chrono::Duration::minutes(5),
             )
             .await
@@ -399,21 +366,11 @@ mod tests {
         .fetch_one(&pool)
         .await
         .expect("read encrypted OIDC protocol secrets");
-        assert!(
-            !ciphertext
-                .windows(verifier.len())
-                .any(|window| window == verifier.as_bytes()),
-            "PKCE verifier must not be stored in plaintext"
-        );
-        assert!(
-            !ciphertext
-                .windows(nonce.len())
-                .any(|window| window == nonce.as_bytes()),
-            "OIDC nonce must not be stored in plaintext"
-        );
+        assert!(!ciphertext.windows(verifier.len()).any(|w| w == verifier.as_bytes()));
+        assert!(!ciphertext.windows(nonce.len()).any(|w| w == nonce.as_bytes()));
 
         let grant = repository
-            .consume(&state, redirect_uri)
+            .consume(&state, &redirect_uri)
             .await
             .expect("consume OIDC transaction")
             .expect("first callback should consume the transaction");
@@ -421,7 +378,7 @@ mod tests {
         assert_eq!(grant.nonce(), nonce);
         assert!(
             repository
-                .consume(&state, redirect_uri)
+                .consume(&state, &redirect_uri)
                 .await
                 .expect("replayed callback is handled")
                 .is_none(),
@@ -436,9 +393,46 @@ mod tests {
         .await
         .expect("read OIDC transaction audit events");
         assert_eq!(audit_count, 2);
-
         test_lock.rollback().await.expect("release OIDC test lock");
         pool.close().await;
+    }
+
+    async fn create_test_sso_config(pool: &PgPool) -> (Uuid, String) {
+        let slug = format!("oidc-test-{}", Uuid::new_v4().simple());
+        let institution_id = sqlx::query_scalar::<_, Uuid>(
+            "INSERT INTO app.institutions (slug, display_name) VALUES ($1, 'OIDC integration test') RETURNING id",
+        )
+        .bind(slug)
+        .fetch_one(pool)
+        .await
+        .expect("create test institution");
+        let redirect_uri = "https://uimate.example.edu/auth/oidc/callback".to_owned();
+        let config_id = sqlx::query_scalar::<_, Uuid>(
+            "INSERT INTO app.institution_sso_configs (institution_id, issuer_url, client_id, client_secret_ref, authorization_endpoint, token_endpoint, jwks_uri, redirect_uri, allowed_audiences, enabled) VALUES ($1, 'https://issuer.example.edu', 'uimate-test-client', 'env://UIMATE_TEST_OIDC_SECRET', 'https://issuer.example.edu/authorize', 'https://issuer.example.edu/token', 'https://issuer.example.edu/jwks', $2, ARRAY['uimate-test'], true) RETURNING id",
+        )
+        .bind(institution_id)
+        .bind(&redirect_uri)
+        .fetch_one(pool)
+        .await
+        .expect("create server-managed test OIDC configuration");
+        (config_id, redirect_uri)
+    }
+
+    fn test_authorization_start(
+        state: &str,
+        nonce: &str,
+        verifier: &str,
+    ) -> OidcAuthorizationStart {
+        OidcAuthorizationStart {
+            authorization_url: url::Url::parse(
+                "https://issuer.example.edu/authorize?client_id=uimate-test-client",
+            )
+            .expect("valid authorization URL"),
+            state_hash: Sha256::digest(state.as_bytes()).to_vec(),
+            nonce_hash: Sha256::digest(nonce.as_bytes()).to_vec(),
+            pkce_verifier: verifier.to_owned(),
+            nonce: nonce.to_owned(),
+        }
     }
 
     #[test]
