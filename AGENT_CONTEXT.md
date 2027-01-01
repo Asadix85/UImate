@@ -295,8 +295,8 @@ Implementation branch: `phase-2.2/account-linking-and-security`
 - [x] Dedicated INSERT-only audit writer; metadata JSON validation, sensitive-key rejection and Debug redaction.
 - [x] Least-privilege DB role provisioning and first-admin bootstrap scripts documented.
 - [x] ADR 0007, privileged DB-role guide, updated security test plan and Phase 3 kickoff plan.
-- Latest focused CI [53164808387](https://github.com/Asadix85/UImate/actions/runs/53164808387) passed formatting, Clippy, Rust tests, PostgreSQL migration/RLS/account-link/audit/role integration, frontend build and pnpm audit.
-- Latest Security [53164808381](https://github.com/Asadix85/UImate/actions/runs/53164808381) passed Gitleaks and cargo-audit.
+- Latest focused CI [53164973006](https://github.com/Asadix85/UImate/actions/runs/53164973006) passed formatting, Clippy, Rust tests, PostgreSQL migration/RLS/account-link/audit/role integration, frontend build and pnpm audit.
+- Latest Security [53164973011](https://github.com/Asadix85/UImate/actions/runs/53164973011) passed Gitleaks and cargo-audit.
 - Draft PR [#5](https://github.com/Asadix85/UImate/pull/5) contains the Phase 2.2 account-linking and security slice; parent session PR [#4](https://github.com/Asadix85/UImate/pull/4) is still Draft. No PR has been merged.
 - Production DB roles/secrets and psql scripts have not been deployed or run against managed staging/production.
 - Concrete Telegram signature/initData verification is not implemented; tests use a synthetic provider verifier.
@@ -306,7 +306,7 @@ Implementation branch: `phase-2.2/account-linking-and-security`
 ### Phase 3 — kickoff prepared, implementation gated
 
 - Kickoff plan: `docs/PHASE_3_KICKOFF.md`.
-- Kickoff branch created: `phase-3/authentication-and-provider-proof`, based on Phase 2.2 head `106fd85e292f2ebb72c1cbcd89acdeead4f98e93`.
+- Kickoff branch created: `phase-3/authentication-and-provider-proof`, based on Phase 2.2 head `fc964e52c5f9087caae76ed19987e124f020ad1e`.
 - This branch is a clean Phase 3 starting point only; no authentication endpoints or provider implementation have been added.
 - Do not start authentication endpoint implementation until product decisions are recorded in ADRs.
 - First Phase 3 work: approve primary-auth/recovery/session/institution decisions, add transactional audit outbox/dispatcher, then implement selected server-side authentication and concrete provider verifiers.
