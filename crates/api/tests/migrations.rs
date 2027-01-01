@@ -182,7 +182,9 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
     );
     assert_ne!(stored_hash.as_slice(), first_token.as_bytes());
 
-    let cross_user_rotation = session_service.rotate(second_user_id, &first_token, None).await;
+    let cross_user_rotation = session_service
+        .rotate(second_user_id, &first_token, None)
+        .await;
     assert!(
         matches!(cross_user_rotation, Err(SessionError::InvalidSession)),
         "a different user must not rotate the session"
