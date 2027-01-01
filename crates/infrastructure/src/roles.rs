@@ -133,7 +133,7 @@ impl RoleAssignmentRepository for PgRoleAssignmentRepository {
         actor: UserId,
         target: UserId,
         role: PrivilegedRole,
-    ) -> impl std::future::Future<Output = Result<RoleChangeOutcome, RoleRepositoryError>> + Send + 'a
+    ) -> impl std::future::Future<Output = Result<RoleChangeOutcome, RoleRepositoryError>> + Send + '_
     {
         async move {
             let mut tx = self.pool.begin().await.map_err(storage_error)?;
