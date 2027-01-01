@@ -398,6 +398,7 @@ mod tests {
             state_hash: vec![1; 32],
             nonce_hash: vec![2; 32],
             pkce_verifier: "pkce-verifier-secret".to_owned(),
+            nonce: "nonce-secret".to_owned(),
         };
         let debug = format!("{start:?}");
         assert!(!debug.contains("state-secret"));
