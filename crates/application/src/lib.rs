@@ -5,5 +5,11 @@
 
 #![forbid(unsafe_code)]
 
+/// Provider-neutral account-link challenge and external identity use cases.
+pub mod account_links;
+/// Append-only audit event contract.
+pub mod audit;
 /// Session lifecycle use cases and persistence/token/clock ports.
 pub mod sessions;
+/// Privileged role-management use cases.
+pub mod roles;
