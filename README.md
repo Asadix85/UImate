@@ -25,6 +25,10 @@ UImate brings courses, assignments, deadlines, calendars, university information
 - [Phase 6 experience blueprint](docs/ux/PHASE_6_EXPERIENCE_BLUEPRINT.md)
 - [Phase 6 progress report](docs/PHASE_6_PROGRESS_REPORT.md)
 - [Phase 7 operations and beta kickoff](docs/PHASE_7_KICKOFF.md)
+- [Phase 7 dependency closure and execution plan](docs/PHASE_7_EXECUTION_PLAN.md)
+- [Dependency closure register](docs/DEPENDENCY_CLOSURE_REGISTER.md)
+- [Phase 8 intelligent student tools](docs/PHASE_8_INTELLIGENT_STUDENT_TOOLS.md)
+- [Phase 9 student ecosystem](docs/PHASE_9_STUDENT_ECOSYSTEM.md)
 - [Canonical academic core ADR](docs/adr/0010-academic-core-projections.md)
 
 ## Approved direction
