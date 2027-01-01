@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS app.connector_records;
 DROP TABLE IF EXISTS app.sync_checkpoints;
 DROP TABLE IF EXISTS app.sync_runs;
 DROP TABLE IF EXISTS app.user_connector_accounts;
