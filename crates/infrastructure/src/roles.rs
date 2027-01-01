@@ -4,9 +4,70 @@
 
 use sqlx::{PgPool, Postgres, Transaction};
 use uimate_application::roles::{
-    PrivilegedRole, RoleAssignmentRepository, RoleChangeOutcome, RoleRepositoryError,
+    PrivilegedRole, RoleAssignmentRepository, RoleChangeOutcome, RoleQueryRepository,
+    RoleRepositoryError,
 };
 use uimate_domain::UserId;
+
+/// User-scoped role query adapter using the ordinary RLS runtime pool.
+#[derive(Clone)]
+pub struct PgRoleQueryRepository {
+    pool: PgPool,
+}
+
+impl PgRoleQueryRepository {
+    /// Creates the query adapter from the ordinary non-BYPASSRLS runtime pool.
+    #[must_use]
+    pub const fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[allow(clippy::manual_async_fn)]
+impl RoleQueryRepository for PgRoleQueryRepository {
+    fn active_roles<'a>(
+        &'a self,
+        user_id: UserId,
+    ) -> impl std::future::Future<Output = Result<Vec<PrivilegedRole>, RoleRepositoryError>>
+           + Send
+           + 'a {
+        async move {
+            let mut tx = self.pool.begin().await.map_err(storage_error)?;
+            sqlx::query("SELECT set_config('app.user_id', $1, true)")
+                .bind(user_id.as_uuid().to_string())
+                .execute(&mut *tx)
+                .await
+                .map_err(storage_error)?;
+
+            let role_keys: Vec<String> = sqlx::query_scalar(
+                "SELECT assignments.role_key FROM app.role_assignments AS assignments \
+                 INNER JOIN app.users AS users ON users.id = assignments.user_id \
+                 WHERE assignments.user_id = $1 AND assignments.revoked_at IS NULL \
+                   AND users.status = 'active' ORDER BY assignments.role_key",
+            )
+            .bind(user_id.as_uuid())
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(storage_error)?;
+
+            let mut roles = Vec::with_capacity(role_keys.len());
+            for role_key in role_keys {
+                let role = match role_key.as_str() {
+                    "admin" => PrivilegedRole::Admin,
+                    "support_agent" => PrivilegedRole::SupportAgent,
+                    _ => {
+                        tracing::error!(role_key = %role_key, "unknown role key in database");
+                        return Err(RoleRepositoryError);
+                    }
+                };
+                roles.push(role);
+            }
+
+            tx.commit().await.map_err(storage_error)?;
+            Ok(roles)
+        }
+    }
+}
 
 /// Privileged adapter. Its pool must use the isolated BYPASSRLS security-operator role.
 #[derive(Clone)]
