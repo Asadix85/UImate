@@ -346,8 +346,8 @@ mod tests {
         let nonce = format!("nonce-{}", Uuid::new_v4().simple());
         let verifier = format!("pkce-verifier-{}", Uuid::new_v4().simple());
         let start = test_authorization_start(&state, &nonce, &verifier);
-        let repository =
-            PgOidcTransactionRepository::new(pool.clone(), &[0x42; 32]).expect("valid encryption key");
+        let repository = PgOidcTransactionRepository::new(pool.clone(), &[0x42; 32])
+            .expect("valid encryption key");
         let transaction_id = repository
             .create(
                 sso_config_id,
@@ -366,8 +366,16 @@ mod tests {
         .fetch_one(&pool)
         .await
         .expect("read encrypted OIDC protocol secrets");
-        assert!(!ciphertext.windows(verifier.len()).any(|w| w == verifier.as_bytes()));
-        assert!(!ciphertext.windows(nonce.len()).any(|w| w == nonce.as_bytes()));
+        assert!(
+            !ciphertext
+                .windows(verifier.len())
+                .any(|w| w == verifier.as_bytes())
+        );
+        assert!(
+            !ciphertext
+                .windows(nonce.len())
+                .any(|w| w == nonce.as_bytes())
+        );
 
         let grant = repository
             .consume(&state, &redirect_uri)
