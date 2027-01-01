@@ -23,6 +23,7 @@ chrono = "0.4"
 dotenvy = "0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde_cbor_2 = "0.13"
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = [
     "runtime-tokio",
