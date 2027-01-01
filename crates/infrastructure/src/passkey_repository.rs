@@ -236,7 +236,7 @@ impl PgPasskeyRepository {
         user_id: UserId,
         expires_at: DateTime<Utc>,
     ) -> Result<PasskeyCeremonyGrant, PasskeyRepositoryError> {
-        if expires_at <= Utc::now() {
+        if !valid_challenge_expiry(expires_at) {
             return Err(PasskeyRepositoryError);
         }
 
