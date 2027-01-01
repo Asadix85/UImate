@@ -7,7 +7,10 @@ use std::{env, fmt};
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header::{COOKIE, ORIGIN, SET_COOKIE}},
+    http::{
+        HeaderMap, HeaderValue, StatusCode,
+        header::{COOKIE, ORIGIN, SET_COOKIE},
+    },
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
@@ -53,10 +56,7 @@ impl OidcAuthState {
     ///
     /// # Errors
     /// Returns an error for partial or malformed OIDC runtime configuration.
-    pub fn from_env(
-        pool: PgPool,
-        app_origin: Option<&str>,
-    ) -> Result<Self, OidcAuthConfigError> {
+    pub fn from_env(pool: PgPool, app_origin: Option<&str>) -> Result<Self, OidcAuthConfigError> {
         let callback_url = env::var("UIMATE_OIDC_CALLBACK_URL").ok();
         let protocol_key = env::var("UIMATE_OIDC_PROTOCOL_KEY_HEX").ok();
         let (callback_url, protocol_key) = match (callback_url, protocol_key) {
@@ -269,10 +269,13 @@ pub async fn start_link(
         return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
     }
 
-    let mut response = (StatusCode::OK, Json(OidcLinkStartResponse {
-        authorization_url: start.authorization_url.to_string(),
-    }))
-    .into_response();
+    let mut response = (
+        StatusCode::OK,
+        Json(OidcLinkStartResponse {
+            authorization_url: start.authorization_url.to_string(),
+        }),
+    )
+        .into_response();
     response.headers_mut().insert(
         axum::http::header::CACHE_CONTROL,
         HeaderValue::from_static("no-store"),
@@ -550,7 +553,10 @@ mod tests {
             axum::extract::Path("university".to_owned()),
         )
         .await;
-        assert_eq!(response.status(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            response.status(),
+            axum::http::StatusCode::SERVICE_UNAVAILABLE
+        );
         assert_eq!(
             response
                 .headers()
