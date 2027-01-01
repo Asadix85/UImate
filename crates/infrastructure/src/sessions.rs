@@ -132,21 +132,24 @@ impl SessionRepository for PgSessionRepository {
             // This SECURITY DEFINER function is owned by the isolated NOLOGIN
             // uimate_auth_lookup role. It returns only the active session principal;
             // app.user_id is set transaction-locally only after this lookup succeeds.
-            let row = sqlx::query_as::<_, (Uuid, Uuid, DateTime<Utc>)>(
-                "SELECT session_id, user_id, expires_at FROM app.resolve_session($1)",
+            let row = sqlx::query_as::<_, (Uuid, Uuid, DateTime<Utc>, DateTime<Utc>)>(
+                "SELECT session_id, user_id, expires_at, authenticated_at FROM app.resolve_session($1)",
             )
             .bind(token)
             .fetch_optional(&self.pool)
             .await
             .map_err(storage_error)?;
 
-            Ok(row.map(|(session_id, user_id, expires_at)| {
-                SessionPrincipal::new(
-                    SessionId::from_uuid(session_id),
-                    UserId::from_uuid(user_id),
-                    expires_at,
-                )
-            }))
+            Ok(row.map(
+                |(session_id, user_id, expires_at, authenticated_at)| {
+                    SessionPrincipal::new_with_authentication_time(
+                        SessionId::from_uuid(session_id),
+                        UserId::from_uuid(user_id),
+                        expires_at,
+                        authenticated_at,
+                    )
+                },
+            ))
         }
     }
 
@@ -230,8 +233,9 @@ impl SessionRepository for PgSessionRepository {
 
             let successor = sqlx::query_scalar::<_, Uuid>(
                 "INSERT INTO app.user_sessions \
-                 (user_id, token_hash, expires_at, rotated_from_session_id, device_label) \
-                 VALUES ($1, sha256(convert_to($2, 'UTF8')), $3, $4, $5) RETURNING id",
+                 (user_id, token_hash, expires_at, rotated_from_session_id, device_label, authenticated_at) \
+                 SELECT $1, sha256(convert_to($2, 'UTF8')), $3, $4, $5, authenticated_at \
+                 FROM app.user_sessions WHERE id = $4 AND user_id = $1 RETURNING id",
             )
             .bind(user_id.as_uuid())
             .bind(next_token)
