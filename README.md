@@ -21,6 +21,10 @@ UImate brings courses, assignments, deadlines, calendars, university information
 - [Domain model and identity boundaries](docs/domain/README.md)
 - [Phase 4 progress](docs/PHASE_4_PROGRESS_REPORT.md)
 - [Phase 5 academic core progress](docs/PHASE_5_PROGRESS_REPORT.md)
+- [Phase 6 experience kickoff](docs/PHASE_6_KICKOFF.md)
+- [Phase 6 experience blueprint](docs/ux/PHASE_6_EXPERIENCE_BLUEPRINT.md)
+- [Phase 6 progress report](docs/PHASE_6_PROGRESS_REPORT.md)
+- [Phase 7 operations and beta kickoff](docs/PHASE_7_KICKOFF.md)
 - [Canonical academic core ADR](docs/adr/0010-academic-core-projections.md)
 
 ## Approved direction
@@ -44,4 +48,4 @@ UImate starts with an empty PostgreSQL database. Existing users must establish a
 
 ## Project status
 
-**Phase 1 — complete. Phase 2 — implementation complete, review/merge pending. Phase 3 — durable security outbox and auth persistence foundations implemented; cryptographic authentication remains pending. Phase 4 — durable queue and sync foundations implemented; authorized LMS adapter remains pending. Phase 5 — academic core persistence and validated manual task/calendar flows implemented; authenticated API and frontend journeys remain pending.** No production deployment, live LMS connection or legacy system changes are authorized.
+**Phase 1 — complete. Phase 2 — implementation complete, review/merge pending. Phase 3 — durable security outbox and auth persistence foundations implemented; cryptographic authentication remains pending. Phase 4 — durable queue and sync foundations implemented; authorized LMS adapter remains pending. Phase 5 — academic core persistence and validated manual task/calendar flows implemented; authenticated API and frontend journeys remain pending. Phase 6 — responsive frontend shell and UX foundations implemented; API-backed journeys, Telegram integration and accessibility/browser verification remain pending. Phase 7 — operations and controlled-beta plan documented only; no production readiness is claimed.** No production deployment, live LMS connection or legacy system changes are authorized.

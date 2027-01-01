@@ -362,3 +362,37 @@ Implementation branch: `phase-2.2/account-linking-and-security`
 - UX journeys and design system: `docs/ux/`
 
 If this file conflicts with an accepted ADR, the ADR controls the specific decision and this file must be updated in the same change.
+
+
+### Phase 6 — experience foundations kicked off (2027-01-01)
+
+- [x] Created dedicated branch `phase-6/experience-foundations`, based on the current Phase 4/5 implementation branch.
+- [x] Added `docs/PHASE_6_KICKOFF.md` with scope, dependency gates, workstreams, recommended order and exit criteria.
+- [x] Added `docs/ux/PHASE_6_EXPERIENCE_BLUEPRINT.md` covering information architecture, desktop/mobile/Telegram behavior, design-system principles, reusable component inventory, data rules, accessibility checks and browser journeys.
+- [ ] Existing frontend tree and dependencies have not yet been audited in this phase; no duplicate frontend scaffold should be created.
+- [ ] No application UI code, authenticated routes, Telegram SDK integration or notification delivery was implemented in this kickoff slice.
+- [ ] Phase 3 auth/session/provider verification, Phase 4 authorized connector/worker execution and Phase 5 authenticated academic APIs remain dependencies. Phase 6 must not bypass these gates.
+- [ ] RTL/LTR browser tests, real Telegram-client tests, manual accessibility review and production journeys remain outstanding.
+- This kickoff is documentation and sequencing only; it does not claim Phase 5 or Phase 6 completion and does not authorize production deployment.
+
+
+### Phase 6 — experience implementation in progress (2027-01-01)
+
+- [x] Audited the actual frontend tree: the previous app was a single landing/teaser screen with React and CSS only; no existing academic UI framework or API client was present.
+- [x] Replaced the teaser with a responsive application shell and navigation for overview, courses, assignments, calendar, announcements and settings.
+- [x] Added Persian/RTL default and English/LTR switching with document-level language/direction updates.
+- [x] Added semantic light/dark theme tokens and a user-operated theme toggle.
+- [x] Added responsive mobile navigation, explicit empty states, development-state messaging, visible focus and reduced-motion CSS.
+- [x] Added `docs/PHASE_6_PROGRESS_REPORT.md` with implementation boundaries and unverified checks.
+- [ ] Authenticated API client, route guards and real academic journeys remain unimplemented.
+- [ ] Telegram SDK adapter, notification preference/delivery APIs and Playwright journeys remain unimplemented.
+- [ ] Accessibility scans and manual browser/Telegram review remain unverified.
+- No GitHub Actions run was returned for the latest commit at report time; do not claim CI/build/typecheck success.
+- Phase 6 remains in progress; earlier Phase 3–5 dependencies remain open.
+
+### Phase 7 — operations and controlled beta kickoff documented (2027-01-01)
+
+- [x] Added `docs/PHASE_7_KICKOFF.md` defining deployment, observability, data protection/recovery, security, beta workstreams, required runbooks and exit criteria.
+- [ ] No hosting provider/region, production secrets, database roles, monitoring, backup/restore drill or beta cohort has been provisioned.
+- [ ] Phase 7 is planning-only and cannot waive Phase 3–6 dependencies.
+- No production deployment, live university connection or beta release is authorized.
