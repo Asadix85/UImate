@@ -450,7 +450,7 @@ Draft PR [#14](https://github.com/Asadix85/UImate/pull/14) contains this slice a
 - [ ] Dedicated PostgreSQL-backed HTTP middleware/route integration tests remain outstanding.
 - [x] Session creation, rotation, logout and revoke-all append sanitized lifecycle events to the security outbox in the same transaction as session mutations; failed event writes roll back the mutation.
 - [x] Runtime role provisioning grants INSERT-only access to the security outbox; integration tests verify event counts and absence of raw session tokens in metadata.
-- [x] Latest verified head `fd8aa491c1f0ce22b5a545d12cf066cee0f38aa1` passed [CI 53192398661](https://github.com/Asadix85/UImate/actions/runs/53192398661) and [Security 53192398633](https://github.com/Asadix85/UImate/actions/runs/53192398633), including Rust fmt/Clippy/workspace tests, PostgreSQL integration, frontend typecheck/build and dependency audit.
+- [x] Latest verified head `2f9b7643a84692a1f4cdfeca1dda7f7ac4504834` passed [CI 53193706658](https://github.com/Asadix85/UImate/actions/runs/53193706658) and [Security 53193706661](https://github.com/Asadix85/UImate/actions/runs/53193706661), including Rust fmt/Clippy/workspace tests, PostgreSQL integration, frontend typecheck/build and dependency audit.
 - [ ] Connect a verified Passkey/OIDC authentication result to initial session issuance; there is intentionally no route that creates a session from unverified input.
 - [x] Enforced the accepted 14-day idle timeout in session resolution and rotation, retaining the 30-day absolute lifetime; middleware refreshes last-seen at most once per five minutes.
 - [x] PostgreSQL integration tests cover idle activity refresh, idle-expiry rejection and refusal to revive or rotate an idle-expired session.
