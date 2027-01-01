@@ -1,4 +1,4 @@
-//! HTTP API entry point for the UImate service.
+//! HTTP API entry point for the `UImate` service.
 
 use std::{env, net::SocketAddr};
 
