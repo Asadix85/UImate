@@ -21,13 +21,13 @@ tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uimate-application = { path = "../application" }
+uimate-domain = { path = "../domain" }
 uimate-infrastructure = { path = "../infrastructure" }
 uuid.workspace = true
 utoipa.workspace = true
 url.workspace = true
 
 [dev-dependencies]
-uimate-domain = { path = "../domain" }
 uimate-infrastructure = { path = "../infrastructure" }
 uuid.workspace = true
 
