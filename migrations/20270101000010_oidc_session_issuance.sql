@@ -2,6 +2,10 @@
 -- This narrow SECURITY DEFINER function is owned by uimate_auth_lookup; the runtime
 -- role receives EXECUTE only and cannot read identities before authentication.
 
+CREATE UNIQUE INDEX institution_sso_configs_one_enabled_per_institution_idx
+    ON app.institution_sso_configs(institution_id)
+    WHERE enabled;
+
 CREATE OR REPLACE FUNCTION app.issue_oidc_session(
     p_provider text,
     p_subject text,
