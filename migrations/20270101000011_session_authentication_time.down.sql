@@ -23,6 +23,7 @@ AS $function$
       AND session.token_hash = sha256(convert_to(p_token, 'UTF8'))
       AND session.revoked_at IS NULL
       AND session.expires_at > statement_timestamp()
+      AND session.last_seen_at > statement_timestamp() - interval '14 days'
       AND account.status = 'active'
     LIMIT 1
 $function$;
