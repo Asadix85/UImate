@@ -249,7 +249,10 @@ impl AccountLinkRepository for PgAccountLinkRepository {
                     "external_identity",
                     Some(identity_id),
                     "denied",
-                    &format!("account_link.unlink_rejected:{identity_id}:{}", Uuid::new_v4()),
+                    &format!(
+                        "account_link.unlink_rejected:{identity_id}:{}",
+                        Uuid::new_v4()
+                    ),
                     json!({"provider": provider.as_str(), "reason": "last_external_identity"}),
                 )
                 .await?;
