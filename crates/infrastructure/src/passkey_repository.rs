@@ -331,7 +331,8 @@ impl PgPasskeyRepository {
             .iter()
             .find(|credential| credential.cred_id().as_slice() == matched_credential_id.as_slice())
             .ok_or(PasskeyRepositoryError)?;
-        let record = PasskeyProvider::credential_record(updated_credential).map_err(provider_error)?;
+        let record =
+            PasskeyProvider::credential_record(updated_credential).map_err(provider_error)?;
 
         let updated = sqlx::query(
             "UPDATE app.passkey_credentials SET sign_count = $1, transports = $2, \
