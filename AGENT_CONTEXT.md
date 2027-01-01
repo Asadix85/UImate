@@ -426,3 +426,22 @@ Implementation branch: `phase-3.4/passkey-and-institutional-oidc`; Draft PR [#13
 - [ ] Account-enumeration-safe passkey authentication endpoints, session issuance/rotation/revocation, recovery flows and identity lifecycle audit-outbox events remain outstanding.
 - No institution issuer, client ID/secret, redirect domain, RP ID or real student account is configured. No authentication endpoint is production-ready.
 - No merge, deployment or beta is authorized. Keep PR #13 Draft until its CI, integration/security coverage and dependent PR chain are reviewed.
+
+
+### Phase 3.5 — authenticated session HTTP boundary (2027-01-01)
+
+Implementation branch: `phase-3.5/auth-api-session-boundary`, stacked on Phase 3.4 / Draft PR #13.
+
+- [x] Added cookie-backed session guard using the existing database SECURITY DEFINER resolver; only one well-formed host-only session cookie is accepted.
+- [x] Added `GET /api/v1/auth/session`, `POST /api/v1/auth/session/rotate`, `POST /api/v1/auth/logout`, and `POST /api/v1/auth/logout-all`.
+- [x] Rotation delegates to the existing application SessionService and atomically invalidates the predecessor.
+- [x] Cookies are `__Host-uimate_session`, Secure, HttpOnly, SameSite=Lax, Path=/, host-only, 30-day absolute Max-Age.
+- [x] Mutating routes require exact normalized Origin equality with `APP_ORIGIN`; missing origin configuration rejects mutations, malformed configured origins fail startup.
+- [x] Added no-store responses, generic error codes, OpenAPI path/schema entries and API unit tests for cookie and Origin validation.
+- [x] Added `APP_ORIGIN` to `.env.example`, updated README status and added `docs/PHASE_3_5_PROGRESS_REPORT.md`.
+- [ ] CI on the Phase 3.5 head must pass; no GitHub Actions verification is claimed until observed.
+- [ ] Add PostgreSQL tests for auth middleware, session rotation, logout and RLS behavior.
+- [ ] Wire durable session lifecycle events to the security outbox before production use.
+- [ ] Connect a verified Passkey/OIDC authentication result to initial session issuance; there is intentionally no route that creates a session from unverified input.
+- [ ] Institution SSO config/secret-manager loading, account provisioning policy, recovery and idle-session expiry remain unresolved.
+- This slice does not enable a production login flow, create users, merge identities, or authorize deployment. No merge/deploy/beta is authorized.
