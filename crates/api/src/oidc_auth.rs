@@ -569,6 +569,7 @@ mod tests {
             pool,
             callback_url: None,
             protocol_key: None,
+            expected_origin: None,
         };
         let response = super::callback(
             axum::extract::State(state),
