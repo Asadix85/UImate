@@ -306,7 +306,9 @@ Implementation branch: `phase-2.2/account-linking-and-security`
 ### Phase 3 — kickoff prepared, implementation gated
 
 - Kickoff plan: `docs/PHASE_3_KICKOFF.md`.
-- Branch is to be cut from the reviewed Phase 2.2 head only; do not start authentication endpoint implementation until product decisions are recorded in ADRs.
+- Kickoff branch created: `phase-3/authentication-and-provider-proof`, based on Phase 2.2 head `106fd85e292f2ebb72c1cbcd89acdeead4f98e93`.
+- This branch is a clean Phase 3 starting point only; no authentication endpoints or provider implementation have been added.
+- Do not start authentication endpoint implementation until product decisions are recorded in ADRs.
 - First Phase 3 work: approve primary-auth/recovery/session/institution decisions, add transactional audit outbox/dispatcher, then implement selected server-side authentication and concrete provider verifiers.
 
 ## 13. Authoritative project documents
