@@ -9,8 +9,11 @@ use uuid::Uuid;
 /// Outcome recorded for an auditable action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AuditOutcome {
+    /// The action completed successfully.
     Success,
+    /// The action was denied by policy.
     Denied,
+    /// The action failed.
     Failure,
 }
 
@@ -42,7 +45,7 @@ impl AuditEvent {
     /// Creates an event. Metadata must be a JSON object without secrets or raw personal data.
     ///
     /// # Errors
-    /// Returns InvalidEvent when a field exceeds the database contract.
+    /// Returns `InvalidEvent` when a field exceeds the database contract.
     pub fn new(
         actor_user_id: Option<UserId>,
         action: impl Into<String>,
@@ -113,7 +116,9 @@ impl AuditEvent {
 /// Audit persistence failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AuditError {
+    /// Event fields violate the audit schema contract.
     InvalidEvent,
+    /// The dedicated audit-writer database role rejected or failed the write.
     Persistence,
 }
 
@@ -130,6 +135,9 @@ impl std::error::Error for AuditError {}
 /// Dedicated append-only audit persistence port.
 pub trait AuditWriter: Send + Sync {
     /// Appends one event; implementations must not update or delete prior events.
+    ///
+    /// # Errors
+    /// Returns an error when the dedicated audit-writer role cannot append the event.
     fn append<'a>(
         &'a self,
         event: &'a AuditEvent,
