@@ -8,7 +8,9 @@ use uimate_domain::UserId;
 /// Roles that may be granted by an already-authorized administrator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrivilegedRole {
+    /// Limited support access.
     SupportAgent,
+    /// Full application administration.
     Admin,
 }
 
@@ -45,20 +47,26 @@ pub enum RoleChangeOutcome {
 /// Privileged role repository. Its adapter must use a dedicated, least-privilege pool.
 pub trait RoleAssignmentRepository: Send + Sync {
     /// Grants a role after verifying the actor is an active administrator.
-    fn grant<'a>(
-        &'a self,
+    ///
+    /// # Errors
+    /// Returns an error when the role repository fails.
+    fn grant(
+        &self,
         actor: UserId,
         target: UserId,
         role: PrivilegedRole,
-    ) -> impl Future<Output = Result<RoleChangeOutcome, RoleRepositoryError>> + Send + 'a;
+    ) -> impl Future<Output = Result<RoleChangeOutcome, RoleRepositoryError>> + Send + '_;
 
     /// Revokes a role after verifying the actor is an active administrator.
-    fn revoke<'a>(
-        &'a self,
+    ///
+    /// # Errors
+    /// Returns an error when the role repository fails.
+    fn revoke(
+        &self,
         actor: UserId,
         target: UserId,
         role: PrivilegedRole,
-    ) -> impl Future<Output = Result<RoleChangeOutcome, RoleRepositoryError>> + Send + 'a;
+    ) -> impl Future<Output = Result<RoleChangeOutcome, RoleRepositoryError>> + Send + '_;
 }
 
 /// Opaque role persistence failure.
