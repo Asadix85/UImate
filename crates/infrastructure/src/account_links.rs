@@ -40,8 +40,16 @@ impl PgAccountLinkRepository {
         transaction: &mut Transaction<'_, Postgres>,
         user_id: UserId,
     ) -> Result<bool, AccountLinkRepositoryError> {
+        // Transaction-scoped advisory lock serializes challenge/link/unlink operations
+        // for one user without granting UPDATE on the users table to the runtime role.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(user_id.as_uuid().to_string())
+            .execute(&mut **transaction)
+            .await
+            .map_err(storage_error)?;
+
         let active = sqlx::query_scalar::<_, bool>(
-            "SELECT status = 'active' FROM app.users WHERE id = $1 FOR UPDATE",
+            "SELECT status = 'active' FROM app.users WHERE id = $1",
         )
         .bind(user_id.as_uuid())
         .fetch_optional(&mut **transaction)
