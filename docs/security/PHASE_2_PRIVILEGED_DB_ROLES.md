@@ -14,7 +14,7 @@ The security-operator role is deliberately powerful because it bypasses RLS. Its
 
 1. Apply all migrations using the separate migration-owner connection.
 2. Generate three distinct strong passwords in a secret manager.
-3. Run `infra/ops/provision-identity-roles.sql` as a database administrator with psql variables. The script creates or resets role attributes/passwords, revokes previous table grants, and applies the explicit least-privilege grants.
+3. Inject the three secrets from your secret manager as `UIMATE_RUNTIME_PASSWORD`, `UIMATE_AUDIT_WRITER_PASSWORD` and `UIMATE_SECURITY_OPERATOR_PASSWORD` environment variables, then run `infra/ops/provision-identity-roles.sql` as a database administrator. The script reads them with psql `\\getenv`, creates or resets role attributes/passwords, revokes previous table grants, and applies the explicit least-privilege grants.
 4. Store separate connection URLs in the server secret manager:
    - `DATABASE_URL` for `uimate_runtime`
    - `DATABASE_URL_AUDIT_WRITER` for `uimate_audit_writer`
