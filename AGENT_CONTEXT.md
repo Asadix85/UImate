@@ -451,5 +451,7 @@ Draft PR [#14](https://github.com/Asadix85/UImate/pull/14) contains this slice a
 - [x] Runtime role provisioning grants INSERT-only access to the security outbox; integration tests verify event counts and absence of raw session tokens in metadata.
 - [x] Latest verified head `fd8aa491c1f0ce22b5a545d12cf066cee0f38aa1` passed [CI 53192398661](https://github.com/Asadix85/UImate/actions/runs/53192398661) and [Security 53192398633](https://github.com/Asadix85/UImate/actions/runs/53192398633), including Rust fmt/Clippy/workspace tests, PostgreSQL integration, frontend typecheck/build and dependency audit.
 - [ ] Connect a verified Passkey/OIDC authentication result to initial session issuance; there is intentionally no route that creates a session from unverified input.
-- [ ] Institution SSO config/secret-manager loading, account provisioning policy, recovery and idle-session expiry remain unresolved.
+- [x] Enforced the accepted 14-day idle timeout in session resolution and rotation, retaining the 30-day absolute lifetime; middleware refreshes last-seen at most once per five minutes.
+- [x] PostgreSQL integration tests cover idle activity refresh, idle-expiry rejection and refusal to revive or rotate an idle-expired session.
+- [ ] Institution SSO config/secret-manager loading, account provisioning policy, recovery and device-management UI remain unresolved.
 - This slice does not enable a production login flow, create users, merge identities, or authorize deployment. No merge/deploy/beta is authorized.
