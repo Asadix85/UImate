@@ -4,7 +4,6 @@
 
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Postgres, Transaction};
 use uimate_domain::UserId;
 use uuid::Uuid;
@@ -243,10 +242,10 @@ impl PgPasskeyRepository {
 
         let session_id = sqlx::query_scalar::<_, Uuid>(
             "INSERT INTO app.user_sessions (user_id, token_hash, expires_at) \
-             VALUES ($1, $2, $3) RETURNING id",
+             VALUES ($1, sha256(convert_to($2, 'UTF8')), $3) RETURNING id",
         )
         .bind(user_uuid)
-        .bind(Sha256::digest(session_token.as_bytes()).to_vec())
+        .bind(session_token)
         .bind(session_expires_at)
         .fetch_one(&mut *transaction)
         .await
