@@ -83,12 +83,10 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .execute(&pool)
         .await
         .expect("grant profile updates");
-    sqlx::query(
-        "GRANT UPDATE (revoked_at, last_seen_at) ON app.user_sessions TO uimate_rls_test",
-    )
-    .execute(&pool)
-    .await
-    .expect("grant only session revocation and last-seen updates");
+    sqlx::query("GRANT UPDATE (revoked_at, last_seen_at) ON app.user_sessions TO uimate_rls_test")
+        .execute(&pool)
+        .await
+        .expect("grant only session revocation and last-seen updates");
     sqlx::query("GRANT UPDATE (consumed_at) ON app.account_link_challenges TO uimate_rls_test")
         .execute(&pool)
         .await
@@ -139,11 +137,10 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .await
         .expect("set transaction-local user A context");
 
-    let visible_profiles: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM app.user_profiles")
-            .fetch_one(&mut *owner_tx)
-            .await
-            .expect("read user-scoped profiles");
+    let visible_profiles: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM app.user_profiles")
+        .fetch_one(&mut *owner_tx)
+        .await
+        .expect("read user-scoped profiles");
     assert_eq!(visible_profiles, 1, "user A must see only their profile");
 
     let cross_user_update = sqlx::query(
@@ -170,7 +167,10 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         "RLS must reject inserts owned by another user"
     );
 
-    owner_tx.rollback().await.expect("rollback user A transaction");
+    owner_tx
+        .rollback()
+        .await
+        .expect("rollback user A transaction");
 
     // The same single pooled connection is reused. Transaction-local context
     // must not leak into the next transaction.
@@ -179,11 +179,10 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .execute(&mut *no_context_tx)
         .await
         .expect("assume non-superuser role without setting a user");
-    let visible_users_without_context: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM app.users")
-            .fetch_one(&mut *no_context_tx)
-            .await
-            .expect("read users without context");
+    let visible_users_without_context: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM app.users")
+        .fetch_one(&mut *no_context_tx)
+        .await
+        .expect("read users without context");
     assert_eq!(
         visible_users_without_context, 0,
         "RLS must fail closed when app.user_id is absent"
@@ -222,7 +221,10 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .await
         .expect("rollback no-context transaction");
 
-    let mut session_tx = pool.begin().await.expect("begin session privilege transaction");
+    let mut session_tx = pool
+        .begin()
+        .await
+        .expect("begin session privilege transaction");
     sqlx::query("SET LOCAL ROLE uimate_rls_test")
         .execute(&mut *session_tx)
         .await
