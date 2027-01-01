@@ -122,8 +122,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/health/live", get(live))
         .route("/health/ready", get(ready))
         .route("/openapi.json", get(openapi))
-        .nest("/api/v1/auth", auth::router(auth_state))
         .with_state(state)
+        .nest("/api/v1/auth", auth::router(auth_state))
         .layer(TraceLayer::new_for_http());
 
     let listener = TcpListener::bind(listen_addr).await?;
