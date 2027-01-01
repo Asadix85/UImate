@@ -417,6 +417,7 @@ Implementation branch: `phase-3.4/passkey-and-institutional-oidc`; Draft PR [#13
 - [x] Restored CI to locked dependency checks; temporary diagnostic steps were removed and `--locked` restored for Clippy/tests.
 - [x] First restored-workflow CI rerun passed `cargo fmt --check`; `cargo check` had passed in the earlier diagnostic run. Clippy then exposed nine lint issues (similar binding names, unused import, documentation formatting/missing docs, excessive function length and implicit Vec clones); Rust tests were skipped because Clippy failed.
 - [x] Fixed the reported Clippy issues: renamed the parsed redirect URL, removed the unused trait import, documented the provider type, added a narrowly scoped rationale-backed line-count allowance, corrected doc backticks and used explicit `Vec::clone()`.
+- [x] A second Clippy pass narrowed the remaining failure to one additional credential-ID `Vec::to_vec()` call; both credential-ID copies now use `.clone()`.
 - [ ] Re-run CI after these Clippy fixes; Rust tests, PostgreSQL migration integration and the final security run must still pass before Phase 3.4 can be considered verified.
 - [ ] Add integration coverage for passkey repository transaction behavior and OIDC transaction persistence against disposable PostgreSQL where practical.
 - [ ] Wire public Axum auth routes, authenticated session middleware/cookie lifecycle, CSRF protections, OIDC callback state consumption and verified identity linking; these are not yet implemented.
