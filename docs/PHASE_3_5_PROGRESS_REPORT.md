@@ -1,6 +1,6 @@
 # Phase 3.5 — Authenticated session HTTP boundary
 
-**Status:** implementation slice in progress; CI verification pending  
+**Status:** session lifecycle outbox slice implemented; CI verification pending  
 **Branch:** `phase-3.5/auth-api-session-boundary`  
 **Parent:** Phase 3.4 passkey/OIDC foundations
 
@@ -28,7 +28,10 @@ Expose the existing server-side session lifecycle through a narrow Axum boundary
 - No account auto-provisioning, email-based identity linking, or Telegram-only primary authentication.
 - No authenticated Passkey enrollment endpoints in this slice; they require a complete profile/credential authorization policy and audit-event emission.
 - No idle-session sliding window. The existing policy here is a 30-day absolute lifetime; idle expiry and device-management UI require a separate reviewed lifecycle extension.
-- Session lifecycle audit/outbox event production is not yet wired. These routes are not production-ready until that requirement is closed.
+- [x] Session creation, rotation, single-session revocation and revoke-all now append sanitized lifecycle events to `app.security_event_outbox` in the same PostgreSQL transaction as the session mutation; a failed event insert rolls back the session change.
+- [x] Event metadata contains only session identifiers and a device-label-presence flag; raw session tokens and device-label contents are never copied into the outbox.
+- [x] Runtime role provisioning grants INSERT-only access to `app.security_event_outbox`; the application role receives no SELECT/UPDATE/DELETE privileges on that table.
+- [x] PostgreSQL integration coverage asserts created/rotated/revoked event counts and verifies the issued session token is absent from outbox metadata.
 - Dedicated PostgreSQL integration tests for Passkey repository transactions and OIDC transaction consume/encryption are still outstanding from Phase 3.4.
 
 ## Verification
