@@ -27,7 +27,9 @@ Expose the existing server-side session lifecycle through a narrow Axum boundary
 - No OIDC sign-in route is enabled yet: there is no approved institutional issuer/client configuration or secret-manager adapter in the current deployment environment.
 - No account auto-provisioning, email-based identity linking, or Telegram-only primary authentication.
 - No authenticated Passkey enrollment endpoints in this slice; they require a complete profile/credential authorization policy and audit-event emission.
-- No idle-session sliding window. The existing policy here is a 30-day absolute lifetime; idle expiry and device-management UI require a separate reviewed lifecycle extension.
+- [x] Added a 14-day idle timeout alongside the 30-day absolute expiry. Session resolution and rotation reject idle-expired sessions; authenticated requests refresh `last_seen_at` no more than once every five minutes.
+- [x] Added PostgreSQL integration coverage for activity refresh, idle-expiry rejection and prevention of reviving/rotating idle-expired sessions.
+- Device-management UI, short-lived shared-device sessions and operational policy tuning remain outstanding.
 - [x] Session creation, rotation, single-session revocation and revoke-all now append sanitized lifecycle events to `app.security_event_outbox` in the same PostgreSQL transaction as the session mutation; a failed event insert rolls back the session change.
 - [x] Event metadata contains only session identifiers and a device-label-presence flag; raw session tokens and device-label contents are never copied into the outbox.
 - [x] Runtime role provisioning grants INSERT-only access to `app.security_event_outbox`; the application role receives no SELECT/UPDATE/DELETE privileges on that table.
