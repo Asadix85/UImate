@@ -418,8 +418,10 @@ async fn build_provider(
     if config.redirect_uri != callback_url || !config.has_supported_audience() {
         return Err(OidcAuthConfigError);
     }
-    let secret = config.resolve_client_secret()?;
-    let allowed_hosts = config.allowed_hosts()?;
+    let secret = config
+        .resolve_client_secret()
+        .map_err(|_| OidcAuthConfigError)?;
+    let allowed_hosts = config.allowed_hosts().map_err(|_| OidcAuthConfigError)?;
     let expected_endpoints = OidcExpectedEndpoints {
         authorization_endpoint: &config.authorization_endpoint,
         token_endpoint: &config.token_endpoint,
@@ -613,6 +615,7 @@ mod tests {
                 state: None,
                 error: None,
             }),
+            axum::http::HeaderMap::new(),
         )
         .await;
         assert_eq!(
