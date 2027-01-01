@@ -10,5 +10,8 @@ publish.workspace = true
 chrono.workspace = true
 uimate-domain = { path = "../domain" }
 
+[dev-dependencies]
+tokio.workspace = true
+
 [lints]
 workspace = true
