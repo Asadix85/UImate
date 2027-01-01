@@ -1475,6 +1475,20 @@ async fn security_outbox_uses_separate_worker_and_audit_writer_roles() {
         .await
         .expect("connect with INSERT-only audit writer role");
 
+    let audit_current_user: String =
+        sqlx::query_scalar("SELECT current_user")
+            .fetch_one(&audit_pool)
+            .await
+            .expect("read audit writer database role");
+    assert_eq!(audit_current_user, "uimate_outbox_test_audit");
+    let audit_insert_granted: bool = sqlx::query_scalar(
+        "SELECT has_table_privilege('uimate_outbox_test_audit', 'app.audit_events', 'INSERT')",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("check audit writer table privilege");
+    assert!(audit_insert_granted, "audit writer must have table-level INSERT");
+
     let dispatcher = PgSecurityEventOutbox::new(outbox_pool.clone(), audit_pool.clone());
     let first = dispatcher
         .dispatch_once(8)
