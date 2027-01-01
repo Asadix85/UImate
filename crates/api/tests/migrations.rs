@@ -135,9 +135,9 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .await
         .expect("create user B profile");
 
-    let user_a_id =
+    let first_user_id =
         UserId::from_uuid(uuid::Uuid::parse_str(&user_a).expect("synthetic user A id is a UUID"));
-    let user_b_id =
+    let second_user_id =
         UserId::from_uuid(uuid::Uuid::parse_str(&user_b).expect("synthetic user B id is a UUID"));
 
     // Exercise the real adapter over a direct, non-superuser login rather than
@@ -160,7 +160,7 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
     );
 
     let first = session_service
-        .create(user_a_id, Some("CI integration test".to_owned()))
+        .create(first_user_id, Some("CI integration test".to_owned()))
         .await
         .expect("create session using the runtime role");
     let first_token = first.token().expose().to_owned();
@@ -182,15 +182,15 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
     );
     assert_ne!(stored_hash.as_slice(), first_token.as_bytes());
 
-    let cross_user_rotation = session_service.rotate(user_b_id, &first_token, None).await;
+    let cross_user_rotation = session_service.rotate(second_user_id, &first_token, None).await;
     assert!(
         matches!(cross_user_rotation, Err(SessionError::InvalidSession)),
         "a different user must not rotate the session"
     );
 
     let (rotation_a, rotation_b) = tokio::join!(
-        session_service.rotate(user_a_id, &first_token, None),
-        session_service.rotate(user_a_id, &first_token, None)
+        session_service.rotate(first_user_id, &first_token, None),
+        session_service.rotate(first_user_id, &first_token, None)
     );
     assert_ne!(
         rotation_a.is_ok(),
@@ -202,53 +202,53 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
 
     assert!(
         !session_service
-            .logout(user_a_id, &first_token)
+            .logout(first_user_id, &first_token)
             .await
             .expect("logout rotated predecessor"),
         "the predecessor is already revoked"
     );
     assert!(
         session_service
-            .logout(user_a_id, &second_token)
+            .logout(first_user_id, &second_token)
             .await
             .expect("logout current session")
     );
 
     let third = session_service
-        .create(user_a_id, None)
+        .create(first_user_id, None)
         .await
         .expect("create session before revoke-all");
     let fourth = session_service
-        .create(user_a_id, None)
+        .create(first_user_id, None)
         .await
         .expect("create second session before revoke-all");
     assert_eq!(
         session_service
-            .revoke_all(user_a_id)
+            .revoke_all(first_user_id)
             .await
             .expect("revoke all sessions"),
         2
     );
     assert!(
         !session_service
-            .logout(user_a_id, third.token().expose())
+            .logout(first_user_id, third.token().expose())
             .await
             .expect("revoked third session"),
     );
     assert!(
         !session_service
-            .logout(user_a_id, fourth.token().expose())
+            .logout(first_user_id, fourth.token().expose())
             .await
             .expect("revoked fourth session"),
     );
 
     sqlx::query("UPDATE app.users SET status = 'suspended' WHERE id = $1")
-        .bind(user_b_id.as_uuid())
+        .bind(second_user_id.as_uuid())
         .execute(&pool)
         .await
         .expect("suspend synthetic user B");
     assert!(
-        session_service.create(user_b_id, None).await.is_err(),
+        session_service.create(second_user_id, None).await.is_err(),
         "suspended users must not receive new sessions"
     );
 
