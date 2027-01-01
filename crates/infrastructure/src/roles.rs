@@ -55,7 +55,17 @@ impl RoleAssignmentRepository for PgRoleAssignmentRepository {
     ) -> impl std::future::Future<Output = Result<RoleChangeOutcome, RoleRepositoryError>> + Send + 'a {
         async move {
             let mut tx = self.pool.begin().await.map_err(storage_error)?;
-            if actor == target || !Self::actor_is_admin(&mut tx, actor).await? {
+            if actor == target {
+                tx.commit().await.map_err(storage_error)?;
+                return Ok(RoleChangeOutcome::NotAuthorized);
+            }
+            // Serialize privileged mutations against administrator revocation. The
+            // authorization check must happen after acquiring these locks.
+            sqlx::query(
+                "SELECT id FROM app.role_assignments \
+                 WHERE role_key = 'admin' AND revoked_at IS NULL FOR UPDATE",
+            ).fetch_all(&mut *tx).await.map_err(storage_error)?;
+            if !Self::actor_is_admin(&mut tx, actor).await? {
                 tx.commit().await.map_err(storage_error)?;
                 return Ok(RoleChangeOutcome::NotAuthorized);
             }
@@ -86,7 +96,17 @@ impl RoleAssignmentRepository for PgRoleAssignmentRepository {
     ) -> impl std::future::Future<Output = Result<RoleChangeOutcome, RoleRepositoryError>> + Send + 'a {
         async move {
             let mut tx = self.pool.begin().await.map_err(storage_error)?;
-            if actor == target || !Self::actor_is_admin(&mut tx, actor).await? {
+            if actor == target {
+                tx.commit().await.map_err(storage_error)?;
+                return Ok(RoleChangeOutcome::NotAuthorized);
+            }
+            // Serialize privileged mutations against administrator revocation. The
+            // authorization check must happen after acquiring these locks.
+            sqlx::query(
+                "SELECT id FROM app.role_assignments \
+                 WHERE role_key = 'admin' AND revoked_at IS NULL FOR UPDATE",
+            ).fetch_all(&mut *tx).await.map_err(storage_error)?;
+            if !Self::actor_is_admin(&mut tx, actor).await? {
                 tx.commit().await.map_err(storage_error)?;
                 return Ok(RoleChangeOutcome::NotAuthorized);
             }
