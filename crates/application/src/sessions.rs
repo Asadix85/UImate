@@ -50,16 +50,29 @@ pub struct SessionPrincipal {
     id: SessionId,
     user_id: UserId,
     expires_at: DateTime<Utc>,
+    authenticated_at: DateTime<Utc>,
 }
 
 impl SessionPrincipal {
     /// Creates a principal from a trusted session repository result.
     #[must_use]
     pub const fn new(id: SessionId, user_id: UserId, expires_at: DateTime<Utc>) -> Self {
+        Self::new_with_authentication_time(id, user_id, expires_at, DateTime::<Utc>::MIN_UTC)
+    }
+
+    /// Creates a principal with the original successful authentication instant.
+    #[must_use]
+    pub const fn new_with_authentication_time(
+        id: SessionId,
+        user_id: UserId,
+        expires_at: DateTime<Utc>,
+        authenticated_at: DateTime<Utc>,
+    ) -> Self {
         Self {
             id,
             user_id,
             expires_at,
+            authenticated_at,
         }
     }
 
@@ -79,6 +92,15 @@ impl SessionPrincipal {
     #[must_use]
     pub const fn expires_at(self) -> DateTime<Utc> {
         self.expires_at
+    }
+
+    /// Returns the time of the original successful authentication.
+    ///
+    /// This timestamp is preserved across routine session rotations and can be
+    /// used to require step-up authentication for sensitive account changes.
+    #[must_use]
+    pub const fn authenticated_at(self) -> DateTime<Utc> {
+        self.authenticated_at
     }
 }
 
