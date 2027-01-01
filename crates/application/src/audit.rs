@@ -32,7 +32,7 @@ impl AuditOutcome {
 }
 
 /// A validated, privacy-conscious audit event.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct AuditEvent {
     actor_user_id: Option<UserId>,
     action: String,
@@ -41,6 +41,22 @@ pub struct AuditEvent {
     outcome: AuditOutcome,
     request_id: Option<Uuid>,
     metadata_json: String,
+}
+
+impl fmt::Debug for AuditEvent {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let redacted_target = self.target_id.as_ref().map(|_| "[REDACTED]");
+        formatter
+            .debug_struct("AuditEvent")
+            .field("actor_user_id", &self.actor_user_id)
+            .field("action", &self.action)
+            .field("target_type", &self.target_type)
+            .field("target_id", &redacted_target)
+            .field("outcome", &self.outcome)
+            .field("request_id", &self.request_id)
+            .field("metadata_json", &"[REDACTED]")
+            .finish()
+    }
 }
 
 impl AuditEvent {
@@ -240,6 +256,24 @@ mod tests {
                 AuditError::InvalidEvent,
             );
         }
+    }
+
+    #[test]
+    fn debug_output_redacts_target_and_metadata() {
+        let event = AuditEvent::new(
+            None,
+            "test.action",
+            Some("user".to_owned()),
+            Some("synthetic-sensitive-target".to_owned()),
+            AuditOutcome::Success,
+            None,
+            r#"{"provider":"telegram"}"#,
+        )
+        .expect("valid event");
+        let debug = format!("{event:?}");
+        assert!(!debug.contains("synthetic-sensitive-target"));
+        assert!(!debug.contains("telegram"));
+        assert!(debug.contains("[REDACTED]"));
     }
 
     #[test]
