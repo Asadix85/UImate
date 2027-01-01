@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use sqlx::{postgres::PgPoolOptions, Row};
+use sqlx::{Row, postgres::PgPoolOptions};
 
 #[tokio::test]
 async fn migrations_apply_to_empty_postgres_database() {
