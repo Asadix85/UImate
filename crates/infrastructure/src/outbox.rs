@@ -63,7 +63,7 @@ impl PgSecurityEventOutbox {
              FROM candidates WHERE events.id = candidates.id \
              RETURNING events.id, events.event_type, events.actor_user_id, \
                  events.target_type, events.target_id, events.outcome, events.request_id, \
-                 events.metadata, events.attempts, events.lease_token",
+                 events.metadata, events.attempts, events.max_attempts, events.lease_token",
         )
         .bind(limit)
         .fetch_all(&mut *tx)
@@ -124,7 +124,7 @@ impl PgSecurityEventOutbox {
                     .bind(dead_letter)
                     .execute(&self.outbox_pool)
                     .await?;
-                    error!(event_id = %id, error = %error, "security audit outbox delivery failed");
+                    let _ = error;\n                    error!(event_id = %id, "security audit outbox delivery failed");
                     summary.failed += 1;
                 }
             }
