@@ -1,5 +1,5 @@
 -- Run with psql as the database owner/administrator.
--- Inject three distinct strong secrets from your secret manager as environment
+-- Inject four distinct strong secrets from your secret manager as environment
 -- variables. They are read with psql's getenv command, not exposed as CLI args:
 -- export UIMATE_RUNTIME_PASSWORD='...'
 -- export UIMATE_AUDIT_WRITER_PASSWORD='...'
@@ -45,6 +45,7 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_security_operat
 SELECT format('ALTER ROLE uimate_runtime LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION', :'runtime_password') \gexec
 SELECT format('ALTER ROLE uimate_audit_writer LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', :'audit_writer_password') \gexec
 SELECT format('ALTER ROLE uimate_security_operator LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION BYPASSRLS', :'security_operator_password') \gexec
+SELECT format('ALTER ROLE uimate_outbox_worker LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', :'outbox_worker_password') \gexec
 
 -- Reset grants if this script is re-run; roles remain narrowly scoped.
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA app
