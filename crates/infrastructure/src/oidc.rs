@@ -247,7 +247,8 @@ impl InstitutionalOidcProvider {
             .map_err(|_| OidcProviderError::DiscoveryFailed)?;
 
         if metadata.issuer().url().as_str() != issuer_url.url().as_str()
-            || metadata.authorization_endpoint().url().as_str() != expected_endpoints.authorization_endpoint
+            || metadata.authorization_endpoint().url().as_str()
+                != expected_endpoints.authorization_endpoint
             || !metadata.token_endpoint().is_some_and(|endpoint| {
                 endpoint.url().as_str() == expected_endpoints.token_endpoint
                     && is_trusted_https_url(endpoint.url(), &allowed_hosts)
