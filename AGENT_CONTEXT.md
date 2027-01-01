@@ -413,6 +413,7 @@ Implementation branch: `phase-3.4/passkey-and-institutional-oidc`; Draft PR [#13
 - [x] Renamed the OIDC encrypted column to `protocol_secrets_ciphertext` to reflect that it contains both PKCE verifier and nonce.
 - [x] CI dependency resolution completed successfully on head `7a7b693c5352976c6cfa3acb41814b5739904582`; 156 packages were resolved and the generated `Cargo.lock` was committed in `211d7b960270a4608c1a2a467e8c4c57069968b1`.
 - [x] Applied the exact rustfmt changes reported by that CI run to the affected Rust modules.
+- [x] Tightened passkey authentication challenge expiry to the same maximum five-minute window already enforced for registration; both ceremony types now share the bounded-expiry validator.
 - [x] Restored CI to locked dependency checks; temporary diagnostic steps were removed and `--locked` restored for Clippy/tests.
 - [ ] Re-run CI on the updated branch and fix any subsequent compile, Clippy, test, migration or security failures. The previous CI run failed at `cargo fmt --check`; Clippy and Rust tests were skipped. The same run's `cargo check --workspace --all-targets` succeeded; frontend typecheck/build and dependency audit succeeded; Security workflow succeeded.
 - [ ] Add integration coverage for passkey repository transaction behavior and OIDC transaction persistence against disposable PostgreSQL where practical.
