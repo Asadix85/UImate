@@ -288,6 +288,7 @@ Before reporting completion:
 - [x] Add non-superuser cross-user isolation tests; CI proves cross-user denial, missing-context default deny, no self-grant/audit write, and session-expiry column restriction.
 - [x] Add typed user/session/external-identity IDs, provider-key validation, and user lifecycle authentication invariant in the domain crate.
 - [ ] Implement session lifecycle and account-link challenge use cases after authentication/recovery decisions are approved.
+- CI at PR run `53154734183` passed Rust formatting, Clippy, migration/RLS tests, frozen frontend install/build and pnpm audit; Security run `53154734243` passed Gitleaks and cargo-audit.
 
 ## 13. Authoritative project documents
 
