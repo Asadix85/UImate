@@ -144,7 +144,7 @@ pub fn router(state: PasskeyAuthState) -> Router {
 
 #[utoipa::path(
     post,
-    path = "/api/v1/auth/passkey/authentication/start",
+    path = "/api/v1/passkey/authentication/start",
     responses(
         (status = 200, description = "Public discoverable WebAuthn request options", body = AuthenticationStartResponse),
         (status = 403, description = "Origin rejected", body = PasskeyAuthErrorResponse),
@@ -189,7 +189,7 @@ pub async fn start_authentication(
 
 #[utoipa::path(
     post,
-    path = "/api/v1/auth/passkey/authentication/finish",
+    path = "/api/v1/passkey/authentication/finish",
     request_body = FinishAuthenticationRequest,
     responses(
         (status = 204, description = "Passkey verified and session cookie issued"),
