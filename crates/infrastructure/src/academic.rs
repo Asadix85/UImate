@@ -4,7 +4,7 @@
 
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool, Row, postgres::PgRow};
-use uimate_application::academic::{AcademicEventDraft, ManualTaskDraft};
+use uimate_application::academic::{AcademicEventDraft, CourseId, ManualTaskDraft};
 use uimate_domain::UserId;
 use uuid::Uuid;
 
@@ -13,7 +13,7 @@ use uuid::Uuid;
 pub struct AcademicFeedItem {
     /// Internal entity identifier.
     pub id: Uuid,
-    /// Stable kind: assignment, manual_task, event or announcement.
+    /// Stable kind: assignment, `manual_task`, event or announcement.
     pub item_type: String,
     /// User-visible title.
     pub title: String,
@@ -116,7 +116,7 @@ impl PgAcademicRepository {
              VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
         )
         .bind(user_id.as_uuid())
-        .bind(draft.course_id().map(|course| course.as_uuid()))
+        .bind(draft.course_id().map(CourseId::as_uuid))
         .bind(draft.title())
         .bind(draft.description())
         .bind(draft.due_at())
