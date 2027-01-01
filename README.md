@@ -41,4 +41,4 @@ UImate starts with an empty PostgreSQL database. Existing users must establish a
 
 ## Project status
 
-**Phase 1 — engineering foundation implemented and CI-verified.** Final Rust advisory audit is pending. **Phase 2 — identity and tenant safety in progress.** No production deployment or legacy system changes are authorized.
+**Phase 1 — complete and CI/security verified.** **Phase 2 — identity and tenant safety in progress.** No production deployment or legacy system changes are authorized.
