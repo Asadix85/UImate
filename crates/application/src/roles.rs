@@ -69,6 +69,42 @@ pub trait RoleAssignmentRepository: Send + Sync {
     ) -> impl Future<Output = Result<RoleChangeOutcome, RoleRepositoryError>> + Send + '_;
 }
 
+/// User-scoped role lookup persistence port. Its adapter must use the ordinary RLS runtime pool.
+pub trait RoleQueryRepository: Send + Sync {
+    /// Returns active roles visible to the supplied authenticated user.
+    ///
+    /// # Errors
+    /// Returns an error when persistence fails or an unknown role key is encountered.
+    fn active_roles<'a>(
+        &'a self,
+        user_id: UserId,
+    ) -> impl Future<Output = Result<Vec<PrivilegedRole>, RoleRepositoryError>> + Send + 'a;
+}
+
+/// Reads the current user's active role assignments through the ordinary RLS pool.
+pub struct RoleQueryService<R> {
+    repository: R,
+}
+
+impl<R: RoleQueryRepository> RoleQueryService<R> {
+    /// Creates a role query service.
+    #[must_use]
+    pub const fn new(repository: R) -> Self {
+        Self { repository }
+    }
+
+    /// Returns the active roles for an authenticated user.
+    ///
+    /// # Errors
+    /// Returns an error when the role query fails.
+    pub async fn active_roles(
+        &self,
+        user_id: UserId,
+    ) -> Result<Vec<PrivilegedRole>, RoleRepositoryError> {
+        self.repository.active_roles(user_id).await
+    }
+}
+
 /// Opaque role persistence failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RoleRepositoryError;
