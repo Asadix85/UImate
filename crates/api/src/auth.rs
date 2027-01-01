@@ -101,7 +101,7 @@ impl fmt::Debug for AuthenticatedSession {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SessionResponse {
     /// Stable server-side session identifier.
-    pub session_id: uuid::Uuid,
+    pub session_id: String,
     /// Absolute session expiry in RFC 3339 UTC format.
     pub expires_at: String,
 }
@@ -143,7 +143,7 @@ async fn require_session(
 ) -> Response {
     let token = match read_session_cookie(request.headers()) {
         Ok(Some(token)) => token,
-        Ok(None) | Err(()) => return error(StatusCode::UNAUTHORIZED, "unauthenticated"),
+        Ok(None) | Err(SessionCookieError::Malformed) => return error(StatusCode::UNAUTHORIZED, "unauthenticated"),
     };
 
     let principal = match state.repository.resolve_session(&token).await {
@@ -183,7 +183,7 @@ pub async fn current_session(
     Extension(session): Extension<AuthenticatedSession>,
 ) -> Json<SessionResponse> {
     Json(SessionResponse {
-        session_id: session.principal().id().as_uuid(),
+        session_id: session.principal().id().as_uuid().to_string(),
         expires_at: session.principal().expires_at().to_rfc3339(),
     })
 }
@@ -326,7 +326,7 @@ fn read_session_cookie(headers: &HeaderMap) -> Result<Option<String>, SessionCoo
                 || value.len() > 256
                 || !value.bytes().all(|byte| byte.is_ascii_alphanumeric())
             {
-                return Err(());
+                return Err(SessionCookieError::Malformed);
             }
             session_token = Some(value.to_owned());
         }
