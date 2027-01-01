@@ -207,57 +207,20 @@ impl SessionRepository for PgSessionRepository {
         async move {
             let mut transaction = self.pool.begin().await.map_err(storage_error)?;
             Self::set_user_context(&mut transaction, user_id).await?;
-            if !Self::user_can_authenticate(&mut transaction, user_id).await? {
-                return Ok(None);
-            }
 
-            // The conditional UPDATE takes a row lock. Concurrent refresh attempts
-            // serialize here; only the first can revoke the still-active predecessor.
-            let predecessor = sqlx::query_scalar::<_, Uuid>(
-                "UPDATE app.user_sessions SET revoked_at = now() \
-                 WHERE user_id = $1 \
-                   AND token_hash = sha256(convert_to($2, 'UTF8')) \
-                   AND revoked_at IS NULL AND expires_at > now() AND last_seen_at > now() - interval '14 days' \
-                 RETURNING id",
+            let successor = sqlx::query_scalar::<_, Uuid>(
+                "SELECT session_id FROM app.rotate_session($1, $2, $3, $4)",
             )
-            .bind(user_id.as_uuid())
             .bind(current_token)
+            .bind(next_token)
+            .bind(expires_at)
+            .bind(device_label)
             .fetch_optional(&mut *transaction)
             .await
             .map_err(storage_error)?;
 
-            let Some(predecessor_id) = predecessor else {
-                transaction.commit().await.map_err(storage_error)?;
-                return Ok(None);
-            };
-
-            let successor = sqlx::query_scalar::<_, Uuid>(
-                "INSERT INTO app.user_sessions \
-                 (user_id, token_hash, expires_at, rotated_from_session_id, device_label, authenticated_at) \
-                 SELECT $1, sha256(convert_to($2, 'UTF8')), $3, $4, $5, authenticated_at \
-                 FROM app.user_sessions WHERE id = $4 AND user_id = $1 RETURNING id",
-            )
-            .bind(user_id.as_uuid())
-            .bind(next_token)
-            .bind(expires_at)
-            .bind(predecessor_id)
-            .bind(device_label)
-            .fetch_one(&mut *transaction)
-            .await
-            .map_err(storage_error)?;
-
-            Self::append_security_event(
-                &mut transaction,
-                user_id,
-                "session.rotated",
-                successor,
-                &format!("session.rotated:{successor}"),
-                json!({"predecessor_session_id": predecessor_id, "successor_session_id": successor}),
-            )
-            .await?;
-
             transaction.commit().await.map_err(storage_error)?;
-            Ok(Some(SessionId::from_uuid(successor)))
+            Ok(successor.map(SessionId::from_uuid))
         }
     }
 
