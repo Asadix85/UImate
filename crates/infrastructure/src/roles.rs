@@ -118,12 +118,12 @@ impl PgRoleAssignmentRepository {
     ) -> Result<(), RoleRepositoryError> {
         let metadata = format!("{{\"role\":\"{}\"}}", role.as_str());
         sqlx::query(
-            "INSERT INTO app.audit_events \
-             (actor_user_id, action, target_type, target_id, outcome, metadata) \
-             VALUES ($1, $2, 'user', $3, 'success', $4::jsonb)",
+            "INSERT INTO app.security_event_outbox \
+             (event_type, actor_user_id, target_type, target_id, outcome, metadata, dedupe_key) \
+             VALUES ($1, $2, 'user', $3, 'success', $4::jsonb, 'role-change:' || gen_random_uuid()::text)",
         )
-        .bind(actor.as_uuid())
         .bind(action)
+        .bind(actor.as_uuid())
         .bind(target.as_uuid().to_string())
         .bind(metadata)
         .execute(&mut **tx)
