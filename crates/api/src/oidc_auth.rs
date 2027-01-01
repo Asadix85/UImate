@@ -437,12 +437,14 @@ async fn build_provider(
     .map_err(|_| OidcAuthConfigError)
 }
 
+// `slice::array_chunks` is still unstable on the pinned stable toolchain.
+#[allow(clippy::manual_array_chunks)]
 fn decode_protocol_key(value: &str) -> Option<[u8; 32]> {
     if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
     let mut key = [0_u8; 32];
-    for (index, pair) in value.as_bytes().array_chunks::<2>().enumerate() {
+    for (index, pair) in value.as_bytes().chunks_exact(2).enumerate() {
         let high = (pair[0] as char).to_digit(16)?;
         let low = (pair[1] as char).to_digit(16)?;
         key[index] = u8::try_from(high * 16 + low).ok()?;
