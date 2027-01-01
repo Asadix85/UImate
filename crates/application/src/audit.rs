@@ -3,6 +3,8 @@
 #![forbid(unsafe_code)]
 
 use std::{fmt, future::Future};
+
+use serde_json::Value;
 use uimate_domain::UserId;
 use uuid::Uuid;
 
@@ -63,6 +65,11 @@ impl AuditEvent {
             || target_id.as_ref().is_some_and(|v| v.chars().count() > 255)
             || metadata_json.len() > 8192
         {
+            return Err(AuditError::InvalidEvent);
+        }
+        let metadata: Value =
+            serde_json::from_str(&metadata_json).map_err(|_| AuditError::InvalidEvent)?;
+        if !metadata.is_object() || contains_sensitive_metadata_key(&metadata) {
             return Err(AuditError::InvalidEvent);
         }
         Ok(Self {
@@ -131,6 +138,78 @@ impl fmt::Display for AuditError {
     }
 }
 impl std::error::Error for AuditError {}
+
+
+fn contains_sensitive_metadata_key(value: &Value) -> bool {
+    const SENSITIVE_KEYS: &[&str] = &[
+        "password",
+        "token",
+        "accesstoken",
+        "refreshtoken",
+        "authorization",
+        "cookie",
+        "initdata",
+        "challenge",
+        "secret",
+        "credential",
+        "credentials",
+        "privatekey",
+        "email",
+        "phone",
+        "studentid",
+        "studentnumber",
+        "telegramid",
+        "providersubject",
+    ];
+
+    match value {
+        Value::Object(entries) => entries.iter().any(|(key, nested)| {
+            let normalized: String = key
+                .chars()
+                .filter(|character| character.is_ascii_alphanumeric())
+                .map(|character| character.to_ascii_lowercase())
+                .collect();
+            SENSITIVE_KEYS.contains(&normalized.as_str())
+                || contains_sensitive_metadata_key(nested)
+        }),
+        Value::Array(values) => values.iter().any(contains_sensitive_metadata_key),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AuditError, AuditEvent, AuditOutcome};
+
+    #[test]
+    fn audit_metadata_must_be_a_json_object() {
+        assert!(AuditEvent::new(None, "test.action", None, None, AuditOutcome::Success, None, "[]").is_err());
+        assert!(AuditEvent::new(None, "test.action", None, None, AuditOutcome::Success, None, "not-json").is_err());
+    }
+
+    #[test]
+    fn audit_metadata_rejects_sensitive_keys_recursively() {
+        for metadata in [
+            r#"{"access_token":"secret"}"#,
+            r#"{"nested":{"studentNumber":"123"}}"#,
+            r#"{"cookie":"session"}"#,
+        ] {
+            assert_eq!(
+                AuditEvent::new(None, "test.action", None, None, AuditOutcome::Success, None, metadata)
+                    .expect_err("sensitive metadata must be rejected"),
+                AuditError::InvalidEvent,
+            );
+        }
+    }
+
+    #[test]
+    fn audit_metadata_accepts_safe_operational_fields() {
+        assert!(AuditEvent::new(
+            None, "test.action", Some("user".to_owned()), Some("synthetic-id".to_owned()),
+            AuditOutcome::Success, None, r#"{"provider":"telegram","attempt":2}"#,
+        ).is_ok());
+    }
+}
 
 /// Dedicated append-only audit persistence port.
 pub trait AuditWriter: Send + Sync {
