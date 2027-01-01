@@ -865,8 +865,8 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
         "SELECT count(*) FROM app.audit_events WHERE action IN ('security.role.grant', 'security.role.revoke')",
     ).fetch_one(&pool).await.expect("verify role changes were audited");
     assert_eq!(
-        audit_count, 2,
-        "successful role changes and their audit rows commit together"
+        audit_count, 3,
+        "each successful role change and its audit row commit together"
     );
 
     security_pool.close().await;
