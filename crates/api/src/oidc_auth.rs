@@ -632,6 +632,76 @@ mod tests {
     }
 
     #[test]
+    fn origin_check_is_exact_and_requires_the_expected_origin() {
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(
+            axum::http::header::ORIGIN,
+            axum::http::HeaderValue::from_static("https://uimate.example"),
+        );
+        assert!(super::origin_is_allowed(
+            &headers,
+            Some("https://uimate.example")
+        ));
+        assert!(!super::origin_is_allowed(
+            &headers,
+            Some("https://attacker.example")
+        ));
+        assert!(!super::origin_is_allowed(&headers, None));
+    }
+
+    #[test]
+    fn session_cookie_parser_rejects_duplicates_and_malformed_tokens() {
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(
+            axum::http::header::COOKIE,
+            axum::http::HeaderValue::from_static(
+                "__Host-uimate_session=0123456789abcdef; theme=dark",
+            ),
+        );
+        assert_eq!(
+            super::read_session_cookie(&headers).as_deref(),
+            Some("0123456789abcdef")
+        );
+        headers.insert(
+            axum::http::header::COOKIE,
+            axum::http::HeaderValue::from_static(
+                "__Host-uimate_session=0123456789abcdef; __Host-uimate_session=abcdef0123456789",
+            ),
+        );
+        assert!(super::read_session_cookie(&headers).is_none());
+        headers.insert(
+            axum::http::header::COOKIE,
+            axum::http::HeaderValue::from_static("__Host-uimate_session=bad token"),
+        );
+        assert!(super::read_session_cookie(&headers).is_none());
+    }
+
+    #[tokio::test]
+    async fn oidc_link_start_rejects_cross_origin_before_database_access() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://uimate:unused@127.0.0.1/uimate")
+            .expect("valid lazy pool URL");
+        let state = super::OidcAuthState {
+            pool,
+            callback_url: None,
+            protocol_key: None,
+            expected_origin: Some("https://uimate.example".to_owned()),
+        };
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(
+            axum::http::header::ORIGIN,
+            axum::http::HeaderValue::from_static("https://attacker.example"),
+        );
+        let response = super::start_link(
+            axum::extract::State(state),
+            axum::extract::Path("university".to_owned()),
+            headers,
+        )
+        .await;
+        assert_eq!(response.status(), axum::http::StatusCode::FORBIDDEN);
+    }
+
+    #[test]
     fn protocol_key_requires_exact_32_byte_hex_encoding() {
         assert!(decode_protocol_key(&"a5".repeat(32)).is_some());
         assert!(decode_protocol_key("not-a-key").is_none());
