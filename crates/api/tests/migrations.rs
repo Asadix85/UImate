@@ -57,15 +57,15 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
     migrator.run(&pool).await.expect("apply migrations");
 
     sqlx::query(
-        r#"
-        DO $$
+        r"
+        DO $
         BEGIN
             IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_rls_test') THEN
                 CREATE ROLE uimate_rls_test NOLOGIN;
             END IF;
         END
-        $$;
-        "#,
+        $;
+        ",
     )
     .execute(&pool)
     .await
