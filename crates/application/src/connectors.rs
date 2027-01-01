@@ -61,7 +61,7 @@ impl ConnectorAccount {
     /// Creates an account reference from server-validated identifiers.
     ///
     /// # Errors
-    /// Returns InvalidAccount for malformed identifiers.
+    /// Returns `InvalidAccount` for malformed identifiers.
     pub fn new(
         account_id: Uuid,
         institution_slug: impl Into<String>,
@@ -125,8 +125,8 @@ impl SyncCursor {
     /// Validates and stores an opaque JSON object cursor.
     ///
     /// # Errors
-    /// Returns InvalidCursor for non-object or oversized cursors.
-    pub fn new(cursor: Value) -> Result<Self, ConnectorContractError> {
+    /// Returns `InvalidCursor` for non-object or oversized cursors.
+    pub fn new(cursor: &Value) -> Result<Self, ConnectorContractError> {
         if !cursor.is_object() {
             return Err(ConnectorContractError::InvalidCursor);
         }
@@ -170,12 +170,12 @@ impl ConnectorRecord {
     /// Creates a normalized record from a JSON object.
     ///
     /// # Errors
-    /// Returns InvalidRecord for invalid identifiers, payload shape or size.
+    /// Returns `InvalidRecord` for invalid identifiers, payload shape or size.
     pub fn new(
         resource: SyncResource,
         external_id: impl Into<String>,
         revision: Option<String>,
-        payload: Value,
+        payload: &Value,
     ) -> Result<Self, ConnectorContractError> {
         let external_id = external_id.into();
         if external_id.trim().is_empty()
@@ -204,7 +204,7 @@ impl ConnectorRecord {
         self.resource
     }
 
-    /// Returns the upstream stable identifier. Do not use it as a UImate ID.
+    /// Returns the upstream stable identifier. Do not use it as a `UImate` ID.
     #[must_use]
     pub fn external_id(&self) -> &str {
         &self.external_id
@@ -235,7 +235,7 @@ impl ConnectorPage {
     /// Creates a bounded page. Empty pages may still carry a continuation cursor.
     ///
     /// # Errors
-    /// Returns InvalidPage if the page exceeds the requested maximum.
+    /// Returns `InvalidPage` if the page exceeds the requested maximum.
     pub fn new(
         records: Vec<ConnectorRecord>,
         next_cursor: Option<SyncCursor>,
@@ -351,10 +351,10 @@ mod tests {
 
     #[test]
     fn cursors_are_bounded_json_objects_and_redacted() {
-        let cursor = SyncCursor::new(json!({"offset": 25})).expect("valid cursor");
+        let cursor = SyncCursor::new(&json!({"offset": 25})).expect("valid cursor");
         assert!(format!("{cursor:?}").contains("[REDACTED]"));
         assert_eq!(
-            SyncCursor::new(json!([])).expect_err("array is not a cursor object"),
+            SyncCursor::new(&json!([])).expect_err("array is not a cursor object"),
             ConnectorContractError::InvalidCursor
         );
     }
@@ -377,7 +377,7 @@ mod tests {
             SyncResource::Assignments,
             "assignment-1",
             Some("revision-1".to_owned()),
-            json!({"title":"Synthetic assignment","due_at":null}),
+            &json!({"title":"Synthetic assignment","due_at":null}),
         )
         .expect("valid synthetic record");
         let page = ConnectorPage::new(vec![record], None, false, 100).expect("valid final page");
