@@ -1,3 +1,5 @@
+//! HTTP API entry point for the UImate service.
+
 use std::{env, net::SocketAddr};
 
 use axum::{
