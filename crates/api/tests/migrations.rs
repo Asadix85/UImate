@@ -1,3 +1,5 @@
+//! Integration tests for the PostgreSQL migration set.
+
 use std::path::PathBuf;
 
 use sqlx::{Row, postgres::PgPoolOptions};
