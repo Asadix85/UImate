@@ -1133,6 +1133,7 @@ async fn durable_jobs_are_idempotent_leased_and_dead_lettered() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)]
 async fn sync_page_commit_is_idempotent_and_user_scoped() {
     let database_url = std::env::var("DATABASE_URL")
         .expect("DATABASE_URL must point to a disposable test database");
