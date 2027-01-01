@@ -4,11 +4,13 @@
 -- export UIMATE_RUNTIME_PASSWORD='...'
 -- export UIMATE_AUDIT_WRITER_PASSWORD='...'
 -- export UIMATE_SECURITY_OPERATOR_PASSWORD='...'
+-- export UIMATE_OUTBOX_WORKER_PASSWORD='...'
 -- psql "$DATABASE_URL" -f infra/ops/provision-identity-roles.sql
 \set ON_ERROR_STOP on
 \getenv runtime_password UIMATE_RUNTIME_PASSWORD
 \getenv audit_writer_password UIMATE_AUDIT_WRITER_PASSWORD
 \getenv security_operator_password UIMATE_SECURITY_OPERATOR_PASSWORD
+\getenv outbox_worker_password UIMATE_OUTBOX_WORKER_PASSWORD
 
 SELECT format(
     'CREATE ROLE uimate_runtime LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION',
@@ -22,6 +24,13 @@ SELECT format(
     :'audit_writer_password'
 )
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_audit_writer')
+\gexec
+
+SELECT format(
+    'CREATE ROLE uimate_outbox_worker LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS',
+    :'outbox_worker_password'
+)
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_outbox_worker')
 \gexec
 
 -- BYPASSRLS is intentionally isolated to this narrowly granted security pool.
@@ -39,13 +48,13 @@ SELECT format('ALTER ROLE uimate_security_operator LOGIN PASSWORD %L NOSUPERUSER
 
 -- Reset grants if this script is re-run; roles remain narrowly scoped.
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA app
-    FROM uimate_runtime, uimate_audit_writer, uimate_security_operator;
+    FROM uimate_runtime, uimate_audit_writer, uimate_security_operator, uimate_outbox_worker;
 REVOKE ALL ON FUNCTION app.current_user_id()
     FROM PUBLIC, uimate_runtime, uimate_audit_writer, uimate_security_operator;
 
-SELECT format('GRANT CONNECT ON DATABASE %I TO uimate_runtime, uimate_audit_writer, uimate_security_operator', current_database()) \gexec
+SELECT format('GRANT CONNECT ON DATABASE %I TO uimate_runtime, uimate_audit_writer, uimate_security_operator, uimate_outbox_worker', current_database()) \gexec
 
-GRANT USAGE ON SCHEMA app TO uimate_runtime, uimate_audit_writer, uimate_security_operator;
+GRANT USAGE ON SCHEMA app TO uimate_runtime, uimate_audit_writer, uimate_security_operator, uimate_outbox_worker;
 GRANT EXECUTE ON FUNCTION app.current_user_id() TO uimate_runtime;
 
 -- Ordinary tenant-scoped runtime: no audit writes, role mutation, DDL or RLS bypass.
@@ -58,12 +67,16 @@ GRANT INSERT ON app.account_link_challenges TO uimate_runtime;
 GRANT UPDATE (consumed_at) ON app.account_link_challenges TO uimate_runtime;
 GRANT INSERT ON app.user_sessions TO uimate_runtime;
 GRANT UPDATE (revoked_at, last_seen_at) ON app.user_sessions TO uimate_runtime;
+GRANT SELECT ON app.institutions, app.connector_configs TO uimate_runtime;
+GRANT SELECT, INSERT, UPDATE ON app.user_connector_accounts, app.sync_runs, app.sync_checkpoints TO uimate_runtime;
 
 -- Audit writer: append only; no SELECT, UPDATE, DELETE, or RLS bypass.
 GRANT INSERT ON app.audit_events TO uimate_audit_writer;
+GRANT SELECT, UPDATE ON app.security_event_outbox TO uimate_outbox_worker;
 
 -- Security operator: narrowly scoped cross-tenant role administration and audit.
 GRANT SELECT ON app.users, app.role_assignments TO uimate_security_operator;
 GRANT INSERT ON app.role_assignments TO uimate_security_operator;
 GRANT UPDATE (revoked_at) ON app.role_assignments TO uimate_security_operator;
 GRANT INSERT ON app.audit_events TO uimate_security_operator;
+GRANT INSERT ON app.security_event_outbox TO uimate_security_operator;
