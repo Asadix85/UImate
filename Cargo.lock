@@ -1727,6 +1727,7 @@ name = "uimate-application"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "serde_json",
  "tokio",
  "uimate-domain",
  "uuid",
