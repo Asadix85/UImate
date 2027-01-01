@@ -182,12 +182,16 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
     );
 
     let resolved =
-        sqlx::query("SELECT session_id, user_id, expires_at FROM app.resolve_session($1)")
+        sqlx::query("SELECT session_id, user_id, expires_at, authenticated_at FROM app.resolve_session($1)")
             .bind(valid_token)
             .fetch_one(&mut *transaction)
             .await
             .expect("resolve valid token through restricted function");
     assert_eq!(resolved.get::<Uuid, _>("user_id"), active_user);
+    assert!(
+        resolved.get::<chrono::DateTime<Utc>, _>("authenticated_at") <= now,
+        "resolver returns the original authentication time"
+    );
 
     for token in [
         expired_token,
