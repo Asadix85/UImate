@@ -39,6 +39,7 @@ async fn migrations_apply_to_empty_postgres_database() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)]
 async fn row_level_security_is_user_scoped_and_fails_closed() {
     let database_url = std::env::var("DATABASE_URL")
         .expect("DATABASE_URL must point to a disposable test database");
@@ -168,6 +169,12 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         "RLS must fail closed when app.user_id is absent"
     );
 
+    sqlx::query("SELECT set_config('app.user_id', $1, true)")
+        .bind(&user_a)
+        .execute(&mut *no_context_tx)
+        .await
+        .expect("set user A context before testing privileged writes");
+
     let self_grant = sqlx::query(
         "INSERT INTO app.role_assignments(user_id, role_key) VALUES ($1::uuid, 'admin')",
     )
@@ -177,6 +184,17 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
     assert!(
         self_grant.is_err(),
         "ordinary runtime users must not grant themselves admin"
+    );
+
+    let forged_audit_event = sqlx::query(
+        "INSERT INTO app.audit_events(actor_user_id, action, outcome) VALUES ($1::uuid, 'fake.admin.grant', 'success')",
+    )
+    .bind(&user_a)
+    .execute(&mut *no_context_tx)
+    .await;
+    assert!(
+        forged_audit_event.is_err(),
+        "ordinary runtime users must not write privileged audit events"
     );
 
     no_context_tx
