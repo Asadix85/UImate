@@ -77,11 +77,15 @@ GRANT EXECUTE ON FUNCTION app.current_user_id() TO uimate_runtime;
 
 -- The resolver owner can inspect only the two tables needed to authenticate an opaque token.
 GRANT USAGE, CREATE ON SCHEMA app TO uimate_auth_lookup;
-GRANT SELECT ON app.users, app.user_sessions TO uimate_auth_lookup;
+GRANT SELECT ON app.users, app.user_sessions, app.external_identities TO uimate_auth_lookup;
+GRANT INSERT ON app.user_sessions, app.security_event_outbox TO uimate_auth_lookup;
 ALTER FUNCTION app.resolve_session(text) OWNER TO uimate_auth_lookup;
+ALTER FUNCTION app.issue_oidc_session(text, text, text, timestamptz) OWNER TO uimate_auth_lookup;
 REVOKE CREATE ON SCHEMA app FROM uimate_auth_lookup;
 REVOKE ALL ON FUNCTION app.resolve_session(text) FROM PUBLIC, uimate_runtime;
 GRANT EXECUTE ON FUNCTION app.resolve_session(text) TO uimate_runtime;
+REVOKE ALL ON FUNCTION app.issue_oidc_session(text, text, text, timestamptz) FROM PUBLIC, uimate_runtime;
+GRANT EXECUTE ON FUNCTION app.issue_oidc_session(text, text, text, timestamptz) TO uimate_runtime;
 
 -- Ordinary tenant-scoped runtime: no audit writes, role mutation, DDL or RLS bypass.
 GRANT SELECT ON app.users, app.user_sessions, app.external_identities,
