@@ -100,4 +100,4 @@ GRANT UPDATE (available_at, attempts, locked_at, lease_token, delivered_at, dead
 GRANT SELECT ON app.users, app.role_assignments TO uimate_security_operator;
 GRANT INSERT ON app.role_assignments TO uimate_security_operator;
 GRANT UPDATE (revoked_at) ON app.role_assignments TO uimate_security_operator;
-GRANT INSERT ON app.security_event_outbox TO uimate_security_operator;
+GRANT INSERT ON app.audit_events TO uimate_security_operator;
