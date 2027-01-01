@@ -422,7 +422,7 @@ mod tests {
             &'a self,
             user_id: UserId,
             token: &'a str,
-            _expires_at: DateTime<Utc>,
+            expires_at: DateTime<Utc>,
             _device_label: Option<&'a str>,
         ) -> impl std::future::Future<Output = Result<SessionId, SessionRepositoryError>> + Send + 'a
         {
@@ -432,7 +432,7 @@ mod tests {
                     id,
                     user_id,
                     token: token.to_owned(),
-                    expires_at: _expires_at,
+                    expires_at,
                     revoked: false,
                 });
                 Ok(id)
@@ -444,7 +444,7 @@ mod tests {
             user_id: UserId,
             current_token: &'a str,
             next_token: &'a str,
-            _expires_at: DateTime<Utc>,
+            expires_at: DateTime<Utc>,
             _device_label: Option<&'a str>,
         ) -> impl std::future::Future<Output = Result<Option<SessionId>, SessionRepositoryError>>
         + Send
@@ -462,7 +462,7 @@ mod tests {
                     id,
                     user_id,
                     token: next_token.to_owned(),
-                    expires_at: _expires_at,
+                    expires_at,
                     revoked: false,
                 });
                 Ok(Some(id))
