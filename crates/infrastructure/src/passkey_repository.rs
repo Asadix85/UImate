@@ -50,7 +50,7 @@ pub struct PasskeySessionGrant {
 }
 
 impl PasskeySessionGrant {
-    /// Returns the verified UImate user identifier.
+    /// Returns the verified `UImate` user identifier.
     #[must_use]
     pub const fn user_id(self) -> UserId {
         self.user_id
@@ -139,6 +139,9 @@ impl PgPasskeyRepository {
     /// # Errors
     /// Returns an opaque error for an invalid assertion, inactive account, invalid
     /// token/expiry or persistence failure.
+    // Keep the credential update, challenge consumption, session issuance and audit writes
+    // visibly inside one transaction; splitting this flow would weaken atomicity.
+    #[allow(clippy::too_many_lines)]
     pub async fn finish_discoverable_authentication(
         &self,
         provider: &PasskeyProvider,
