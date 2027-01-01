@@ -12,21 +12,37 @@ use sqlx::{postgres::PgPoolOptions, PgPool};
 use tokio::net::TcpListener;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
+use utoipa::OpenApi;
+
+#[derive(Serialize, utoipa::ToSchema)]
+struct HealthResponse {
+    status: &'static str,
+}
 
 #[derive(Clone)]
 struct AppState {
     database: PgPool,
 }
 
-#[derive(Serialize)]
-struct HealthResponse {
-    status: &'static str,
-}
-
+#[utoipa::path(
+    get,
+    path = "/health/live",
+    responses(
+        (status = 200, description = "The API process is alive", body = HealthResponse)
+    )
+)]
 async fn live() -> Json<HealthResponse> {
     Json(HealthResponse { status: "ok" })
 }
 
+#[utoipa::path(
+    get,
+    path = "/health/ready",
+    responses(
+        (status = 200, description = "The API and required database are ready", body = HealthResponse),
+        (status = 503, description = "A required dependency is unavailable", body = HealthResponse)
+    )
+)]
 async fn ready(State(state): State<AppState>) -> Response {
     match sqlx::query("SELECT 1").execute(&state.database).await {
         Ok(_) => (
@@ -35,7 +51,8 @@ async fn ready(State(state): State<AppState>) -> Response {
         )
             .into_response(),
         Err(error) => {
-            tracing::error!(%error, "database readiness check failed");
+            // Do not expose database errors or connection details to clients.
+            tracing::error!(error = %error, "database readiness check failed");
             (
                 StatusCode::SERVICE_UNAVAILABLE,
                 Json(HealthResponse {
@@ -45,6 +62,22 @@ async fn ready(State(state): State<AppState>) -> Response {
                 .into_response()
         }
     }
+}
+
+#[derive(OpenApi)]
+#[openapi(
+    paths(live, ready),
+    components(schemas(HealthResponse)),
+    info(
+        title = "UImate API",
+        version = "0.1.0",
+        description = "Initial public contract for UImate service health."
+    )
+)]
+struct ApiDoc;
+
+async fn openapi() -> Json<utoipa::openapi::OpenApi> {
+    Json(ApiDoc::openapi())
 }
 
 #[tokio::main]
@@ -73,6 +106,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = Router::new()
         .route("/health/live", get(live))
         .route("/health/ready", get(ready))
+        .route("/openapi.json", get(openapi))
         .with_state(state)
         .layer(TraceLayer::new_for_http());
 
@@ -87,4 +121,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ApiDoc;
+    use utoipa::OpenApi;
+
+    #[test]
+    fn openapi_contains_health_endpoints() {
+        let document = ApiDoc::openapi();
+        let paths = document.paths.paths;
+
+        assert!(paths.contains_key("/health/live"));
+        assert!(paths.contains_key("/health/ready"));
+    }
 }
