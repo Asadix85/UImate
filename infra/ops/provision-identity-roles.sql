@@ -73,11 +73,11 @@ GRANT SELECT, INSERT, UPDATE ON app.user_connector_accounts, app.sync_runs, app.
 
 -- Audit writer: append only; no SELECT, UPDATE, DELETE, or RLS bypass.
 GRANT INSERT ON app.audit_events TO uimate_audit_writer;
-GRANT SELECT, UPDATE ON app.security_event_outbox TO uimate_outbox_worker;
+GRANT SELECT ON app.security_event_outbox TO uimate_outbox_worker;
+GRANT UPDATE (available_at, attempts, locked_at, lease_token, delivered_at, dead_lettered_at, last_error_code) ON app.security_event_outbox TO uimate_outbox_worker;
 
 -- Security operator: narrowly scoped cross-tenant role administration and audit.
 GRANT SELECT ON app.users, app.role_assignments TO uimate_security_operator;
 GRANT INSERT ON app.role_assignments TO uimate_security_operator;
 GRANT UPDATE (revoked_at) ON app.role_assignments TO uimate_security_operator;
-GRANT INSERT ON app.audit_events TO uimate_security_operator;
 GRANT INSERT ON app.security_event_outbox TO uimate_security_operator;
