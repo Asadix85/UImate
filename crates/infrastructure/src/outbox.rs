@@ -105,7 +105,7 @@ impl PgSecurityEventOutbox {
                     .await?;
                     summary.delivered += 1;
                 }
-                Err(error) => {
+                Err(_error) => {
                     // Persist only a stable error code; never store database error
                     // strings that could contain SQL or user-provided values.
                     let attempts: i32 = row.try_get("attempts")?;
@@ -125,7 +125,6 @@ impl PgSecurityEventOutbox {
                     .bind(dead_letter)
                     .execute(&self.outbox_pool)
                     .await?;
-                    let _ = error;
                     error!(event_id = %id, "security audit outbox delivery failed");
                     summary.failed += 1;
                 }
