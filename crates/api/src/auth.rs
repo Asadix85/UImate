@@ -143,7 +143,9 @@ async fn require_session(
 ) -> Response {
     let token = match read_session_cookie(request.headers()) {
         Ok(Some(token)) => token,
-        Ok(None) | Err(SessionCookieError::Malformed) => return error(StatusCode::UNAUTHORIZED, "unauthenticated"),
+        Ok(None) | Err(SessionCookieError::Malformed) => {
+            return error(StatusCode::UNAUTHORIZED, "unauthenticated");
+        }
     };
 
     let principal = match state.repository.resolve_session(&token).await {
