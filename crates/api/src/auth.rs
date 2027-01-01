@@ -290,10 +290,15 @@ pub async fn logout_all(
     }
 }
 
-fn read_session_cookie(headers: &HeaderMap) -> Result<Option<String>, ()> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SessionCookieError {
+    Malformed,
+}
+
+fn read_session_cookie(headers: &HeaderMap) -> Result<Option<String>, SessionCookieError> {
     let mut session_token = None;
     for header in headers.get_all(COOKIE) {
-        let value = header.to_str().map_err(|_| ())?;
+        let value = header.to_str().map_err(|_| SessionCookieError::Malformed)?;
         for pair in value.split(';') {
             let Some((name, value)) = pair.trim().split_once('=') else {
                 continue;
@@ -302,7 +307,7 @@ fn read_session_cookie(headers: &HeaderMap) -> Result<Option<String>, ()> {
                 continue;
             }
             if session_token.is_some() {
-                return Err(());
+                return Err(SessionCookieError::Malformed);
             }
             let value = value.trim();
             if value.is_empty()
@@ -436,6 +441,39 @@ mod tests {
                 .as_deref(),
             Some("http://localhost:3000")
         );
+    }
+
+    #[test]
+    fn session_cookie_is_host_only_and_not_script_accessible() {
+        let response = super::cookie_response("0123456789abcdef");
+        let cookie = response
+            .headers()
+            .get(axum::http::header::SET_COOKIE)
+            .expect("session cookie")
+            .to_str()
+            .expect("valid cookie header");
+        assert!(cookie.starts_with("__Host-uimate_session=0123456789abcdef;"));
+        assert!(cookie.contains("Path=/"));
+        assert!(cookie.contains("HttpOnly"));
+        assert!(cookie.contains("Secure"));
+        assert!(cookie.contains("SameSite=Lax"));
+        assert!(!cookie.contains("Domain="));
+    }
+
+    #[test]
+    fn logout_cookie_is_expired_with_matching_host_prefix_attributes() {
+        let response = super::clear_cookie(axum::http::StatusCode::NO_CONTENT.into_response());
+        let cookie = response
+            .headers()
+            .get(axum::http::header::SET_COOKIE)
+            .expect("cleared session cookie")
+            .to_str()
+            .expect("valid cookie header");
+        assert!(cookie.contains("__Host-uimate_session="));
+        assert!(cookie.contains("Path=/"));
+        assert!(cookie.contains("Max-Age=0"));
+        assert!(cookie.contains("HttpOnly"));
+        assert!(cookie.contains("Secure"));
     }
 
 }
