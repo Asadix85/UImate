@@ -16,8 +16,8 @@ use std::{
 
 use openidconnect::{
     AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce, OAuth2TokenResponse,
-    AsyncHttpClient, HttpRequest, HttpResponse, PkceCodeChallenge, PkceCodeVerifier,
-    RedirectUrl, Scope, TokenResponse,
+    AsyncHttpClient, EndpointMaybeSet, EndpointNotSet, EndpointSet, HttpRequest, HttpResponse,
+    PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
     core::{CoreAuthenticationFlow, CoreClient, CoreProviderMetadata},
     reqwest,
 };
@@ -177,7 +177,7 @@ impl<'c> AsyncHttpClient<'c> for AllowlistedHttpClient {
 
 /// Trusted institutional OpenID Connect client.
 pub struct InstitutionalOidcProvider {
-    client: CoreClient,
+    client: CoreClient<EndpointSet, EndpointNotSet, EndpointNotSet, EndpointNotSet, EndpointSet, EndpointMaybeSet>,
     http_client: AllowlistedHttpClient,
     issuer: String,
     allowed_hosts: HashSet<String>,
@@ -240,11 +240,16 @@ impl InstitutionalOidcProvider {
             return Err(OidcProviderError::DiscoveryFailed);
         }
 
+        let token_endpoint = metadata
+            .token_endpoint()
+            .cloned()
+            .ok_or(OidcProviderError::DiscoveryFailed)?;
         let client = CoreClient::from_provider_metadata(
             metadata,
             ClientId::new(client_id.to_owned()),
             Some(ClientSecret::new(client_secret.to_owned())),
         )
+        .set_token_uri(token_endpoint)
         .set_redirect_uri(
             RedirectUrl::new(redirect_url.to_string())
                 .map_err(|_| OidcProviderError::InvalidConfiguration)?,
