@@ -87,7 +87,8 @@ GRANT UPDATE (consumed_at) ON app.webauthn_challenges, app.oidc_auth_transaction
 GRANT SELECT, INSERT, UPDATE ON app.user_connector_accounts, app.sync_runs, app.sync_checkpoints, app.connector_records TO uimate_runtime;
 
 -- Audit writer: append only; no SELECT, UPDATE, DELETE, or RLS bypass.
-GRANT INSERT ON app.audit_events, app.audit_delivery_receipts TO uimate_audit_writer;
+GRANT INSERT ON app.audit_events TO uimate_audit_writer;
+GRANT INSERT ON app.audit_delivery_receipts TO uimate_audit_writer;
 GRANT SELECT ON app.security_event_outbox TO uimate_outbox_worker;
 GRANT SELECT ON app.durable_jobs TO uimate_outbox_worker;
 GRANT UPDATE (status, run_at, attempts, lease_token, leased_until, last_error_code, updated_at, completed_at) ON app.durable_jobs TO uimate_outbox_worker;
