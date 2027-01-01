@@ -139,7 +139,6 @@ impl fmt::Display for AuditError {
 }
 impl std::error::Error for AuditError {}
 
-
 fn contains_sensitive_metadata_key(value: &Value) -> bool {
     const SENSITIVE_KEYS: &[&str] = &[
         "password",
@@ -169,8 +168,7 @@ fn contains_sensitive_metadata_key(value: &Value) -> bool {
                 .filter(|character| character.is_ascii_alphanumeric())
                 .map(|character| character.to_ascii_lowercase())
                 .collect();
-            SENSITIVE_KEYS.contains(&normalized.as_str())
-                || contains_sensitive_metadata_key(nested)
+            SENSITIVE_KEYS.contains(&normalized.as_str()) || contains_sensitive_metadata_key(nested)
         }),
         Value::Array(values) => values.iter().any(contains_sensitive_metadata_key),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
@@ -183,8 +181,30 @@ mod tests {
 
     #[test]
     fn audit_metadata_must_be_a_json_object() {
-        assert!(AuditEvent::new(None, "test.action", None, None, AuditOutcome::Success, None, "[]").is_err());
-        assert!(AuditEvent::new(None, "test.action", None, None, AuditOutcome::Success, None, "not-json").is_err());
+        assert!(
+            AuditEvent::new(
+                None,
+                "test.action",
+                None,
+                None,
+                AuditOutcome::Success,
+                None,
+                "[]"
+            )
+            .is_err()
+        );
+        assert!(
+            AuditEvent::new(
+                None,
+                "test.action",
+                None,
+                None,
+                AuditOutcome::Success,
+                None,
+                "not-json"
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -195,8 +215,16 @@ mod tests {
             r#"{"cookie":"session"}"#,
         ] {
             assert_eq!(
-                AuditEvent::new(None, "test.action", None, None, AuditOutcome::Success, None, metadata)
-                    .expect_err("sensitive metadata must be rejected"),
+                AuditEvent::new(
+                    None,
+                    "test.action",
+                    None,
+                    None,
+                    AuditOutcome::Success,
+                    None,
+                    metadata
+                )
+                .expect_err("sensitive metadata must be rejected"),
                 AuditError::InvalidEvent,
             );
         }
@@ -204,10 +232,18 @@ mod tests {
 
     #[test]
     fn audit_metadata_accepts_safe_operational_fields() {
-        assert!(AuditEvent::new(
-            None, "test.action", Some("user".to_owned()), Some("synthetic-id".to_owned()),
-            AuditOutcome::Success, None, r#"{"provider":"telegram","attempt":2}"#,
-        ).is_ok());
+        assert!(
+            AuditEvent::new(
+                None,
+                "test.action",
+                Some("user".to_owned()),
+                Some("synthetic-id".to_owned()),
+                AuditOutcome::Success,
+                None,
+                r#"{"provider":"telegram","attempt":2}"#,
+            )
+            .is_ok()
+        );
     }
 }
 
