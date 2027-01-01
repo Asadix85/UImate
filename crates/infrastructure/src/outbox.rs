@@ -55,8 +55,8 @@ impl PgSecurityEventOutbox {
                  WHERE delivered_at IS NULL AND dead_lettered_at IS NULL \
                    AND available_at <= now() AND attempts < max_attempts \
                    AND (locked_at IS NULL OR locked_at < now() - interval '2 minutes') \
-                 ORDER BY available_at, created_at \
-                 FOR UPDATE SKIP LOCKED LIMIT $1 \
+                 ORDER BY available_at, created_at LIMIT $1 \
+                 FOR UPDATE SKIP LOCKED \
              ) \
              UPDATE app.security_event_outbox AS events \
              SET locked_at = now(), lease_token = gen_random_uuid(), attempts = attempts + 1 \
