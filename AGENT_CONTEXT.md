@@ -267,11 +267,15 @@ Before reporting completion:
 - [x] Dedicated branch created: `phase-1/foundation`.
 - [x] Central agent context map added.
 - [x] Initial ADR set drafted and indexed (product-owner review of open items remains pending).
-- [ ] Rust and frontend workspaces compile/build from clean checkout.
-- [ ] Local PostgreSQL and migrations verified.
-- [ ] Health/readiness, tracing and OpenAPI verified.
+- [x] Initial Rust workspace manifests and crate boundaries scaffolded (compilation not yet verified).
+- [x] pnpm workspace and React/Vite RTL-first shell scaffolded (install/build not yet verified; lockfile still required).
+- [x] Local PostgreSQL Compose service and setup notes added (container startup not yet verified).
+- [x] Axum liveness/readiness endpoints scaffolded (runtime checks not yet verified).
+- [ ] Lockfiles generated and dependency graph reviewed.
+- [ ] Local PostgreSQL and migration workflow verified from a clean checkout.
+- [ ] Health/readiness, tracing and OpenAPI verified; OpenAPI remains to be added.
 - [ ] CI and security checks verified.
-- [ ] RTL/LTR frontend foundation verified.
+- [ ] RTL/LTR frontend foundation visually and accessibly verified.
 
 ## 13. Authoritative project documents
 
