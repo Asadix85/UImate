@@ -921,6 +921,33 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
         RoleChangeOutcome::Revoked,
     );
 
+    assert_eq!(
+        role_service
+            .grant(user_b, user_a, PrivilegedRole::SupportAgent)
+            .await
+            .expect("non-admin actor is denied"),
+        RoleChangeOutcome::NotAuthorized,
+    );
+    sqlx::query("UPDATE app.users SET status = 'suspended' WHERE id = $1")
+        .bind(user_b.as_uuid())
+        .execute(&pool)
+        .await
+        .expect("suspend synthetic role target");
+    assert_eq!(
+        role_service
+            .grant(user_a, user_b, PrivilegedRole::SupportAgent)
+            .await
+            .expect("inactive role target is denied"),
+        RoleChangeOutcome::TargetInactive,
+    );
+    assert_eq!(
+        role_service
+            .revoke(user_a, user_a, PrivilegedRole::Admin)
+            .await
+            .expect("self-revocation is denied"),
+        RoleChangeOutcome::NotAuthorized,
+    );
+
     let (revoke_a, revoke_c) = tokio::join!(
         role_service.revoke(user_a, user_c, PrivilegedRole::Admin),
         role_service.revoke(user_c, user_a, PrivilegedRole::Admin),
