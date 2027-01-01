@@ -79,6 +79,7 @@ async fn ready(State(state): State<AppState>) -> Response {
         passkey_auth::start_authentication,
         passkey_auth::finish_authentication,
         oidc_auth::start_sign_in,
+        oidc_auth::start_link,
         oidc_auth::callback
     ),
     components(schemas(
@@ -89,6 +90,7 @@ async fn ready(State(state): State<AppState>) -> Response {
         passkey_auth::FinishAuthenticationRequest,
         passkey_auth::PasskeyAuthErrorResponse,
         oidc_auth::OidcCallbackQuery,
+        oidc_auth::OidcLinkStartResponse,
         oidc_auth::OidcAuthErrorResponse
     )),
     info(
@@ -134,7 +136,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let auth_state = auth::AuthState::new(database.clone(), app_origin.as_deref())?;
     let passkey_state =
         passkey_auth::PasskeyAuthState::from_env(database.clone(), app_origin.as_deref())?;
-    let oidc_state = oidc_auth::OidcAuthState::from_env(database.clone())?;
+    let oidc_state =
+        oidc_auth::OidcAuthState::from_env(database.clone(), app_origin.as_deref())?;
     let state = AppState { database };
     let app = Router::new()
         .route("/health/live", get(live))
@@ -178,6 +181,7 @@ mod tests {
         assert!(paths.contains_key("/api/v1/passkey/authentication/start"));
         assert!(paths.contains_key("/api/v1/passkey/authentication/finish"));
         assert!(paths.contains_key("/api/v1/oidc/{institution_slug}/start"));
+        assert!(paths.contains_key("/api/v1/oidc/{institution_slug}/link/start"));
         assert!(paths.contains_key("/api/v1/oidc/callback"));
     }
 }
