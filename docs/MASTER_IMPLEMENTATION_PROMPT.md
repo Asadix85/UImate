@@ -151,3 +151,49 @@ A feature is not done merely because its happy path renders. It is done only whe
 Be direct and technically honest. Do not flatter, hide trade-offs, or call a design “best” without explaining the constraints it optimizes for. When a proposal adds cost or complexity, state what measurable problem it solves. Separate verified facts from assumptions. If a requirement conflicts with this prompt, stop and explain the conflict rather than silently choosing.
 
 **First action when this prompt is used: perform Stage A only. Do not write or modify implementation code until the product owner explicitly approves the discovery report and architecture decisions.**
+
+
+## Security-first and UX-first mandate (non-negotiable)
+
+Treat security and usability as architecture-level requirements from the first commit. Do not postpone them to a "hardening" sprint.
+
+### Security requirements
+
+- Begin with a living threat model and data classification. Explicitly model account takeover, session compromise, Telegram linking/replay, tenant isolation failures, LMS credential theft, SSRF, malicious uploads, admin escalation, notification/deep-link abuse, supply-chain compromise, and sensitive-data leakage.
+- Prefer passkeys/WebAuthn when practical; provide safe account recovery. If passwords are used, store only Argon2id hashes with deployment-benchmarked parameters. Require MFA for admin/privileged accounts and step-up checks for sensitive actions.
+- Use secure HttpOnly cookies, SameSite policy, CSRF defenses, session rotation/revocation, short-lived sessions, and session/device management. Never place access tokens in localStorage or URLs.
+- Verify Telegram initData cryptographically on the backend, enforce freshness/replay protections, and never trust client-supplied Telegram identity.
+- Encrypt LMS credentials/tokens with envelope encryption and managed key management where available. Minimize collection, restrict decryption access, rotate keys, and never log secrets.
+- Enforce authorization in domain services for every read/write. Scope repository operations by user/tenant; use PostgreSQL RLS only as defense in depth. Add negative tests for cross-user access, IDOR, exports, bulk actions, and admin boundaries.
+- Treat every external URL and connector response as hostile. Prevent SSRF and DNS rebinding; restrict schemes/hosts/IP ranges, revalidate redirects, limit response size/time, and apply egress controls where possible.
+- Secure uploads/downloads with private-by-default storage, size/type validation, generated object keys, per-download authorization, expiring signed URLs, and malware scanning when uploads are enabled.
+- Use restrictive CSP, HSTS, strict CORS, safe headers, output encoding, input validation, and reviewed sanitization boundaries.
+- Add CI security gates: secret scanning, dependency/SCA review, Rust/frontend static analysis, SBOM generation, and container scanning when applicable. Add fuzz/property tests for parsers and security-sensitive validation.
+- Keep redacted audit events for sensitive actions. Define vulnerability response, patch SLAs, incident response, backup encryption, key rotation, and tested restore procedures.
+- Never describe the system as secure merely because it uses Rust or HTTPS. Report the exact checks performed, their scope, and unresolved risks. Do not release with unresolved critical/high findings.
+
+### UX requirements
+
+- Design around student tasks, not feature counts. The dashboard must make priorities, next actions, and data freshness immediately understandable.
+- Keep the interface visually distinctive but restrained. Preserve UImate's Liquid Lens identity through a coherent design system; do not let blur, glass, gradients, animation, or ornament reduce contrast, readability, speed, or accessibility.
+- Use clear information hierarchy, consistent navigation and terminology, predictable interactions, and one obvious primary action per context.
+- Every important view needs loading, empty, error, retry, success, offline/degraded, and stale-data states as applicable. Errors must be written for humans and offer a useful next step.
+- Make onboarding contextual and short. Explain why sensitive access is needed. Let users review/revoke linked LMS accounts and manage sessions.
+- Give users control over notification categories, channels, frequency, and quiet hours. Do not use manipulative engagement patterns.
+- Target WCAG 2.2 AA: semantic HTML, keyboard navigation, visible focus, screen-reader support, contrast, non-color status cues, reduced motion, zoom/reflow, and touch-target sizing.
+- Treat Persian/RTL and English/LTR as first-class. Test mixed-direction content, dates, numbers, punctuation, forms, tables, and navigation. Store timestamps in UTC and localize at the UI boundary.
+- Build mobile-first layouts and test on actual Telegram clients as well as standard browsers. Optimize perceived speed and avoid layout shifts.
+- Maintain documented design tokens and accessible component states. Validate major flows with real student usability reviews, not just developer preference.
+
+### Mandatory Phase 0 deliverables
+
+Before implementation, produce and review:
+1. Threat model and trust-boundary diagram.
+2. Data classification, minimization, retention, export, and deletion matrix.
+3. Authentication, recovery, session, and Telegram-linking flow specifications.
+4. Role/permission matrix and abuse-case tests.
+5. Critical student journey maps and wireframes for onboarding, dashboard, courses, assignments, calendar, sync, and security settings.
+6. RTL/LTR, responsive, and WCAG 2.2 AA verification checklist.
+7. Security test plan that maps each high-risk threat to concrete evidence.
+
+Do not implement identity, credential storage, Telegram linking, or sensitive integrations until their relevant designs and acceptance criteria have been reviewed.
