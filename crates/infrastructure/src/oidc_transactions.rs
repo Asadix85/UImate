@@ -186,12 +186,8 @@ impl PgOidcTransactionRepository {
             return Ok(None);
         };
 
-        let secrets = decrypt_protocol_secrets(
-            &self.key,
-            sso_config_id,
-            &stored_redirect_uri,
-            &ciphertext,
-        );
+        let secrets =
+            decrypt_protocol_secrets(&self.key, sso_config_id, &stored_redirect_uri, &ciphertext);
         let verified_secrets = secrets.and_then(|secrets| {
             let actual_nonce_hash = Sha256::digest(secrets.nonce.as_bytes());
             if actual_nonce_hash.as_slice() != nonce_hash.as_slice() {
@@ -383,8 +379,8 @@ mod tests {
             pkce_verifier: verifier.clone(),
             nonce: nonce.clone(),
         };
-        let repository =
-            PgOidcTransactionRepository::new(pool.clone(), &[0x42; 32]).expect("valid encryption key");
+        let repository = PgOidcTransactionRepository::new(pool.clone(), &[0x42; 32])
+            .expect("valid encryption key");
         let transaction_id = repository
             .create(
                 sso_config_id,
