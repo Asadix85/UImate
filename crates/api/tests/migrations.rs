@@ -35,7 +35,10 @@ async fn migrations_apply_to_empty_postgres_database() {
         .await
         .expect("connect to test PostgreSQL");
 
-    let mut test_lock = pool.begin().await.expect("begin integration-test lock transaction");
+    let mut test_lock = pool
+        .begin()
+        .await
+        .expect("begin integration-test lock transaction");
     sqlx::query("SELECT pg_advisory_xact_lock(741234, 20270101)")
         .execute(&mut *test_lock)
         .await
@@ -61,8 +64,10 @@ async fn migrations_apply_to_empty_postgres_database() {
     let schema_exists: bool = row.try_get("exists").expect("read schema existence");
     assert!(schema_exists, "the app schema should exist after migration");
 
-    test_lock.rollback().await.expect("release integration-test lock");
-
+    test_lock
+        .rollback()
+        .await
+        .expect("release integration-test lock");
 }
 
 #[tokio::test]
@@ -77,7 +82,10 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .await
         .expect("connect to test PostgreSQL");
 
-    let mut test_lock = pool.begin().await.expect("begin integration-test lock transaction");
+    let mut test_lock = pool
+        .begin()
+        .await
+        .expect("begin integration-test lock transaction");
     sqlx::query("SELECT pg_advisory_xact_lock(741234, 20270101)")
         .execute(&mut *test_lock)
         .await
@@ -417,8 +425,10 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .await
         .expect("rollback session privilege transaction");
 
-    test_lock.rollback().await.expect("release integration-test lock");
-
+    test_lock
+        .rollback()
+        .await
+        .expect("release integration-test lock");
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -452,7 +462,10 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
         .await
         .expect("connect to test PostgreSQL");
 
-    let mut test_lock = pool.begin().await.expect("begin integration-test lock transaction");
+    let mut test_lock = pool
+        .begin()
+        .await
+        .expect("begin integration-test lock transaction");
     sqlx::query("SELECT pg_advisory_xact_lock(741234, 20270101)")
         .execute(&mut *test_lock)
         .await
@@ -928,6 +941,8 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
     security_pool.close().await;
     audit_pool.close().await;
     link_pool.close().await;
-    test_lock.rollback().await.expect("release integration-test lock");
-
+    test_lock
+        .rollback()
+        .await
+        .expect("release integration-test lock");
 }
