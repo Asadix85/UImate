@@ -453,5 +453,6 @@ Draft PR [#14](https://github.com/Asadix85/UImate/pull/14) contains this slice a
 - [ ] Connect a verified Passkey/OIDC authentication result to initial session issuance; there is intentionally no route that creates a session from unverified input.
 - [x] Enforced the accepted 14-day idle timeout in session resolution and rotation, retaining the 30-day absolute lifetime; middleware refreshes last-seen at most once per five minutes.
 - [x] PostgreSQL integration tests cover idle activity refresh, idle-expiry rejection and refusal to revive or rotate an idle-expired session.
+- [x] Passkey registration, successful authentication and credential revocation append sanitized outbox events transactionally; PostgreSQL integration tests verify revocation event production under the non-superuser RLS role.
 - [ ] Institution SSO config/secret-manager loading, account provisioning policy, recovery and device-management UI remain unresolved.
 - This slice does not enable a production login flow, create users, merge identities, or authorize deployment. No merge/deploy/beta is authorized.
