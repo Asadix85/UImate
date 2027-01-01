@@ -122,8 +122,7 @@ pub struct PasskeyAuthErrorResponse {
 }
 
 fn failure(status: StatusCode, code: &'static str) -> Response {
-    let mut response =
-        (status, Json(PasskeyAuthErrorResponse { error: code })).into_response();
+    let mut response = (status, Json(PasskeyAuthErrorResponse { error: code })).into_response();
     response.headers_mut().insert(
         axum::http::header::CACHE_CONTROL,
         HeaderValue::from_static("no-store"),
@@ -182,7 +181,10 @@ pub async fn start_authentication(
         }
         Err(_) => {
             tracing::error!("discoverable passkey challenge creation failed");
-            failure(StatusCode::SERVICE_UNAVAILABLE, "authentication_unavailable")
+            failure(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "authentication_unavailable",
+            )
         }
     }
 }
@@ -240,8 +242,7 @@ fn origin_is_allowed(headers: &HeaderMap, expected_origin: Option<&str>) -> bool
 
 fn normalize_origin(value: &str) -> Option<String> {
     let parsed = Url::parse(value).ok()?;
-    let local_development =
-        matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    let local_development = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
     if (parsed.scheme() != "https" && !(parsed.scheme() == "http" && local_development))
         || parsed.host_str().is_none()
         || !parsed.username().is_empty()
@@ -281,10 +282,7 @@ mod tests {
     fn origin_check_is_exact_and_requires_configuration() {
         let mut headers = HeaderMap::new();
         headers.insert(ORIGIN, HeaderValue::from_static("https://uimate.example"));
-        assert!(origin_is_allowed(
-            &headers,
-            Some("https://uimate.example")
-        ));
+        assert!(origin_is_allowed(&headers, Some("https://uimate.example")));
         assert!(!origin_is_allowed(
             &headers,
             Some("https://attacker.example")
