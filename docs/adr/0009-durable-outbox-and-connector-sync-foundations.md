@@ -10,7 +10,7 @@ Security lifecycle events must not be lost when an API process exits, and academ
 
 ## Decisions
 
-1. Security lifecycle events are written to a transactional PostgreSQL outbox in the same transaction as the business mutation.
+1. Asynchronous security-event fan-out uses a transactional PostgreSQL outbox written in the same transaction as the business mutation. Existing privileged role mutations retain their direct append-only audit row in the same transaction; they are not routed through the asynchronous dispatcher.
 2. A dedicated worker claims outbox rows with short leases and PostgreSQL SKIP LOCKED. Expired leases can be reclaimed.
 3. Audit delivery is idempotent using a unique source-outbox identifier on audit rows. A crash after audit insertion but before outbox acknowledgement cannot create duplicate audit events.
 4. Retries use bounded exponential backoff and dead-letter exhausted events. Only stable error codes are persisted; raw database/provider errors are not stored in the outbox.
@@ -23,7 +23,7 @@ Security lifecycle events must not be lost when an API process exits, and academ
 
 ## Consequences
 
-- A separate worker process is provided for security outbox delivery.
+- A separate worker process is provided for security outbox delivery; producer wiring for session, passkey, OIDC and account-link events remains a Phase 3 task.
 - Audit rows contain a unique nullable source outbox ID for idempotent delivery.
 - The durable job queue and sync schema are shared foundations for Phase 4.
 - The first-institution adapter remains blocked on official/authorized interface discovery; no real student credentials are used.
