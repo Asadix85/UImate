@@ -2,6 +2,11 @@
 -- This narrow SECURITY DEFINER function is owned by uimate_auth_lookup; the runtime
 -- role receives EXECUTE only and cannot read identities before authentication.
 
+ALTER TABLE app.oidc_auth_transactions
+    ADD COLUMN identity_linked_at timestamptz,
+    ADD CONSTRAINT oidc_auth_transactions_linked_after_consumption
+        CHECK (identity_linked_at IS NULL OR (consumed_at IS NOT NULL AND identity_linked_at >= consumed_at));
+
 CREATE UNIQUE INDEX institution_sso_configs_one_enabled_per_institution_idx
     ON app.institution_sso_configs(institution_id)
     WHERE enabled;
