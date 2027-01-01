@@ -10,4 +10,10 @@ This directory contains versioned SQLx migrations for the **new** UImate schema.
 - Keep synthetic seed data separate from schema migrations.
 - Never place production data, credentials or dumps in this directory.
 
-The first domain schema migration will be added in Phase 2 after the domain glossary, ERD, tenant boundaries and ownership constraints are reviewed.
+The Phase 2 identity migration creates users, profiles, provider-neutral external identities, hashed sessions/challenges, privileged role assignments, audit events, and RLS policies. Review `docs/domain/PHASE_2_SCHEMA.md` before changing it.
+
+- Migrations never create production database roles or grant production privileges.
+- The runtime role must be non-superuser and must not have `BYPASSRLS`.
+- User context is set transaction-locally through `app.user_id`; never at connection scope.
+- CI integration tests create a disposable non-superuser role and verify cross-user denial and missing-context default deny.
+- Role assignment writes and audit mutations are intentionally unavailable to the ordinary user-scoped role.
