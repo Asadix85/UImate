@@ -26,14 +26,14 @@ Account linking/security Draft PR: [#5](https://github.com/Asadix85/UImate/pull/
 
 ## Verified
 
-Latest CI [53164808387](https://github.com/Asadix85/UImate/actions/runs/53164808387):
+Latest CI [53164973006](https://github.com/Asadix85/UImate/actions/runs/53164973006):
 - Rust formatting and Clippy with warnings denied — passed.
 - Rust workspace tests — passed.
 - PostgreSQL migrations and RLS/session/account-link/audit/role integration tests — passed.
 - Frontend typecheck and Vite production build — passed.
 - pnpm production dependency audit — passed.
 
-Latest Security [53164808381](https://github.com/Asadix85/UImate/actions/runs/53164808381):
+Latest Security [53164973011](https://github.com/Asadix85/UImate/actions/runs/53164973011):
 - Gitleaks — passed.
 - cargo-audit — passed.
 
