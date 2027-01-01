@@ -69,7 +69,7 @@ impl PgPasskeyRepository {
 
     /// Starts registration for an already authenticated user.
     ///
-    /// The caller must derive user_id from the authenticated session and supply
+    /// The caller must derive `user_id` from the authenticated session and supply
     /// a short expiry (normally five minutes). Ceremony state remains in PostgreSQL.
     ///
     /// # Errors
