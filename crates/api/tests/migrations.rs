@@ -8,12 +8,12 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use uimate_application::{
-    connectors::{ConnectorRecord, SyncCursor, SyncResource},
     account_links::{
         AccountLinkService, CompleteLinkOutcome, LinkChallengePolicy, ProviderProofVerifier,
         ProviderVerificationError, UnlinkOutcome, VerifiedProviderSubject,
     },
     audit::{AuditEvent, AuditOutcome, AuditWriter},
+    connectors::{ConnectorRecord, SyncCursor, SyncResource},
     roles::{PrivilegedRole, RoleChangeOutcome, RoleManagementService, RoleQueryService},
     sessions::{SessionError, SessionPolicy, SessionService},
 };
@@ -1258,7 +1258,12 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
         .begin_run(user_a, account_a, None)
         .await
         .expect("begin user A sync run");
-    assert!(repository.start_run(user_a, run_id).await.expect("start sync run"));
+    assert!(
+        repository
+            .start_run(user_a, run_id)
+            .await
+            .expect("start sync run")
+    );
 
     let record = ConnectorRecord::new(
         SyncResource::Assignments,
@@ -1267,8 +1272,7 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
         &serde_json::json!({"title":"Synthetic assignment","due_at":null}),
     )
     .expect("create synthetic connector record");
-    let cursor = SyncCursor::new(&serde_json::json!({"page":2}))
-        .expect("create synthetic cursor");
+    let cursor = SyncCursor::new(&serde_json::json!({"page":2})).expect("create synthetic cursor");
     let first = repository
         .commit_page(
             user_a,
@@ -1302,13 +1306,11 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
     assert_eq!(replay.updated, 0);
     assert_eq!(replay.unchanged, 1);
 
-    let status: String = sqlx::query_scalar(
-        "SELECT status FROM app.sync_runs WHERE id = $1",
-    )
-    .bind(run_id)
-    .fetch_one(&pool)
-    .await
-    .expect("read sync run status");
+    let status: String = sqlx::query_scalar("SELECT status FROM app.sync_runs WHERE id = $1")
+        .bind(run_id)
+        .fetch_one(&pool)
+        .await
+        .expect("read sync run status");
     assert_eq!(status, "succeeded");
     let record_count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM app.connector_records WHERE connector_account_id = $1",
@@ -1328,13 +1330,12 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
         .execute(&mut *user_scope)
         .await
         .expect("set user A context");
-    let cross_user_count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM app.connector_records WHERE user_id = $1",
-    )
-    .bind(user_b.as_uuid())
-    .fetch_one(&mut *user_scope)
-    .await
-    .expect("query user B records under user A context");
+    let cross_user_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM app.connector_records WHERE user_id = $1")
+            .bind(user_b.as_uuid())
+            .fetch_one(&mut *user_scope)
+            .await
+            .expect("query user B records under user A context");
     assert_eq!(cross_user_count, 0);
     let cross_user_insert = sqlx::query(
         "INSERT INTO app.connector_records \
@@ -1345,9 +1346,18 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
     .bind(account_b)
     .execute(&mut *user_scope)
     .await;
-    assert!(cross_user_insert.is_err(), "cross-user connector writes must be denied");
-    user_scope.rollback().await.expect("rollback user-scoped test transaction");
+    assert!(
+        cross_user_insert.is_err(),
+        "cross-user connector writes must be denied"
+    );
+    user_scope
+        .rollback()
+        .await
+        .expect("rollback user-scoped test transaction");
 
     sync_pool.close().await;
-    test_lock.rollback().await.expect("release sync integration-test lock");
+    test_lock
+        .rollback()
+        .await
+        .expect("release sync integration-test lock");
 }

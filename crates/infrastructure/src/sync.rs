@@ -203,8 +203,8 @@ impl PgSyncRepository {
             .await?;
         }
 
-        let cursor_json = next_cursor
-            .map_or_else(|| "{}".to_owned(), |cursor| cursor.as_json().to_owned());
+        let cursor_json =
+            next_cursor.map_or_else(|| "{}".to_owned(), |cursor| cursor.as_json().to_owned());
         sqlx::query(
             "INSERT INTO app.sync_checkpoints \
              (user_id, connector_account_id, resource_type, cursor, last_successful_sync_at) \
