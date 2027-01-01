@@ -39,13 +39,12 @@ impl PgSessionRepository {
         transaction: &mut Transaction<'_, Postgres>,
         user_id: UserId,
     ) -> Result<bool, SessionRepositoryError> {
-        let active = sqlx::query_scalar::<_, bool>(
-            "SELECT status = 'active' FROM app.users WHERE id = $1",
-        )
-        .bind(user_id.as_uuid())
-        .fetch_optional(&mut **transaction)
-        .await
-        .map_err(storage_error)?;
+        let active =
+            sqlx::query_scalar::<_, bool>("SELECT status = 'active' FROM app.users WHERE id = $1")
+                .bind(user_id.as_uuid())
+                .fetch_optional(&mut **transaction)
+                .await
+                .map_err(storage_error)?;
 
         Ok(active.unwrap_or(false))
     }
@@ -58,7 +57,8 @@ impl SessionRepository for PgSessionRepository {
         token: &'a str,
         expires_at: DateTime<Utc>,
         device_label: Option<&'a str>,
-    ) -> impl std::future::Future<Output = Result<SessionId, SessionRepositoryError>> + Send + 'a {
+    ) -> impl std::future::Future<Output = Result<SessionId, SessionRepositoryError>> + Send + 'a
+    {
         async move {
             let mut transaction = self.pool.begin().await.map_err(storage_error)?;
             Self::set_user_context(&mut transaction, user_id).await?;
@@ -90,7 +90,8 @@ impl SessionRepository for PgSessionRepository {
         next_token: &'a str,
         expires_at: DateTime<Utc>,
         device_label: Option<&'a str>,
-    ) -> impl std::future::Future<Output = Result<Option<SessionId>, SessionRepositoryError>> + Send + 'a {
+    ) -> impl std::future::Future<Output = Result<Option<SessionId, SessionRepositoryError>> + Send + 'a
+    {
         async move {
             let mut transaction = self.pool.begin().await.map_err(storage_error)?;
             Self::set_user_context(&mut transaction, user_id).await?;
