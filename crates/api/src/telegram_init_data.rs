@@ -174,11 +174,17 @@ struct TelegramUser {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TelegramInitDataError {
+    /// Server-side bot token or verifier setup is invalid.
     InvalidConfiguration,
+    /// The configured timestamp policy is invalid.
     InvalidPolicy,
+    /// The signed query string is malformed or incomplete.
     InvalidPayload,
+    /// The supplied HMAC does not match the signed query data.
     InvalidSignature,
+    /// The signed authentication timestamp is older than policy allows.
     Expired,
+    /// The signed authentication timestamp is too far in the future.
     FutureTimestamp,
 }
 
