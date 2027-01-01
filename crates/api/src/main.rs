@@ -136,8 +136,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let auth_state = auth::AuthState::new(database.clone(), app_origin.as_deref())?;
     let passkey_state =
         passkey_auth::PasskeyAuthState::from_env(database.clone(), app_origin.as_deref())?;
-    let oidc_state =
-        oidc_auth::OidcAuthState::from_env(database.clone(), app_origin.as_deref())?;
+    let oidc_state = oidc_auth::OidcAuthState::from_env(database.clone(), app_origin.as_deref())?;
     let state = AppState { database };
     let app = Router::new()
         .route("/health/live", get(live))
