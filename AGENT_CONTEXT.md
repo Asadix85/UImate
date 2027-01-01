@@ -440,7 +440,9 @@ Implementation branch: `phase-3.5/auth-api-session-boundary`, stacked on Phase 3
 - [x] Added no-store responses, generic error codes, OpenAPI path/schema entries and API unit tests for cookie and Origin validation.
 - [x] Added `APP_ORIGIN` to `.env.example`, updated README status and added `docs/PHASE_3_5_PROGRESS_REPORT.md`.
 - [x] First CI run verified frontend typecheck/build and production dependency audit; Security passed Gitleaks and cargo-audit. Rust formatting initially failed on style-only diffs; the exact rustfmt changes were applied to `auth.rs` and `main.rs`.
-- [ ] Re-run CI on the formatted head; Clippy and Rust/PostgreSQL tests must pass before this slice is verified.
+- [x] Fixed compile/lint findings from CI: typed malformed-cookie errors, OpenAPI-safe string session IDs, explicit API application dependency/lockfile, correct Axum router-state composition, Markdown docs and single-match lints.
+- [x] Final CI [53190763475](https://github.com/Asadix85/UImate/actions/runs/53190763475) passed on head `489b30e88d81e862117e73080ef3f2859bb051ea`: formatting, Clippy with warnings denied, all workspace tests, PostgreSQL migration/session integration suite, frontend typecheck/build and pnpm audit.
+- [x] Final Security [53190763447](https://github.com/Asadix85/UImate/actions/runs/53190763447) passed Gitleaks and cargo-audit.
 - [ ] Add PostgreSQL tests for auth middleware, session rotation, logout and RLS behavior.
 - [ ] Wire durable session lifecycle events to the security outbox before production use.
 - [ ] Connect a verified Passkey/OIDC authentication result to initial session issuance; there is intentionally no route that creates a session from unverified input.
