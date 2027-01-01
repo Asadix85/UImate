@@ -89,19 +89,21 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
     let expired_token = "test-session-token-expired";
     let revoked_token = "test-session-token-revoked";
     let suspended_token = "test-session-token-suspended";
-    let expires = Utc::now() + Duration::hours(1);
-    for (user_id, token, expiry, revoked) in [
-        (active_user, valid_token, expires, false),
-        (active_user, expired_token, Utc::now() - Duration::minutes(1), false),
-        (active_user, revoked_token, expires, true),
-        (suspended_user, suspended_token, expires, false),
+    let now = Utc::now();
+    let expires = now + Duration::hours(1);
+    for (user_id, token, created_at, expiry, revoked) in [
+        (active_user, valid_token, now, expires, false),
+        (active_user, expired_token, now - Duration::hours(2), now - Duration::minutes(1), false),
+        (active_user, revoked_token, now, expires, true),
+        (suspended_user, suspended_token, now, expires, false),
     ] {
         sqlx::query(
-            "INSERT INTO app.user_sessions (user_id, token_hash, expires_at, revoked_at) \
-             VALUES ($1, sha256(convert_to($2, 'UTF8')), $3, CASE WHEN $4 THEN now() ELSE NULL END)",
+            "INSERT INTO app.user_sessions (user_id, token_hash, created_at, expires_at, revoked_at) \\
+             VALUES ($1, sha256(convert_to($2, 'UTF8')), $3, $4, CASE WHEN $5 THEN now() ELSE NULL END)",
         )
         .bind(user_id)
         .bind(token)
+        .bind(created_at)
         .bind(expiry)
         .bind(revoked)
         .execute(&mut *transaction)
