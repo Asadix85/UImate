@@ -29,6 +29,9 @@ impl PgSessionRepository {
     ///
     /// Returns false when the session is revoked, absolutely expired, or idle-expired.
     /// The five-minute write throttle avoids a database UPDATE on every API request.
+    ///
+    /// # Errors
+    /// Returns an error when the session store cannot be read or updated.
     pub async fn touch_session(
         &self,
         session_id: SessionId,
