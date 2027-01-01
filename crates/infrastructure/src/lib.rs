@@ -17,6 +17,8 @@ pub mod jobs;
 pub mod outbox;
 /// Dedicated privileged PostgreSQL role-management adapter.
 pub mod roles;
+/// Server-side WebAuthn passkey ceremony and credential verifier.
+pub mod passkeys;
 /// PostgreSQL-backed session lifecycle adapter and secure token issuer.
 pub mod sessions;
 /// User-scoped sync runs, records and checkpoint persistence.
