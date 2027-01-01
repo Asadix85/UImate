@@ -33,9 +33,10 @@ Expose the existing server-side session lifecycle through a narrow Axum boundary
 
 ## Verification
 
-- Unit tests are included in the API crate for cookie and Origin boundary helpers.
-- CI must verify formatting, Clippy with warnings denied, workspace tests, PostgreSQL integration tests, frontend checks, and security scans on this branch.
-- No local test execution is claimed; GitHub Actions is the verification authority for this environment.
+- Unit tests are included in the API crate for cookie and Origin boundary helpers, duplicate/malformed cookie rejection, and host-only Secure/HttpOnly cookie attributes.
+- Final CI [53190763475](https://github.com/Asadix85/UImate/actions/runs/53190763475) passed on head `489b30e88d81e862117e73080ef3f2859bb051ea`: `cargo fmt --check`, Clippy with warnings denied, workspace tests, existing PostgreSQL migration/session-boundary integration tests, frontend typecheck/build and pnpm production audit.
+- Final Security [53190763447](https://github.com/Asadix85/UImate/actions/runs/53190763447) passed Gitleaks and cargo-audit.
+- CI surfaced and fixed strict compiler/lint issues before passing. No local test execution is claimed; GitHub Actions is the verification authority for this environment.
 
 ## Exit criteria
 
