@@ -140,16 +140,16 @@ impl SessionRepository for PgSessionRepository {
             .await
             .map_err(storage_error)?;
 
-            Ok(row.map(
-                |(session_id, user_id, expires_at, authenticated_at)| {
+            Ok(
+                row.map(|(session_id, user_id, expires_at, authenticated_at)| {
                     SessionPrincipal::new_with_authentication_time(
                         SessionId::from_uuid(session_id),
                         UserId::from_uuid(user_id),
                         expires_at,
                         authenticated_at,
                     )
-                },
-            ))
+                }),
+            )
         }
     }
 
