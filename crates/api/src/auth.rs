@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use std::{fmt, time::Duration as StdDuration};
+use std::fmt;
 
 use axum::{
     Extension, Json, Router,
@@ -47,7 +47,9 @@ impl AuthState {
     /// # Errors
     /// Returns an error if the session policy cannot be constructed.
     pub fn new(pool: PgPool, app_origin: Option<&str>) -> Result<Self, AuthConfigError> {
-        let expected_origin = app_origin.and_then(normalize_allowed_origin);
+        let expected_origin = app_origin
+            .map(|origin| normalize_allowed_origin(origin).ok_or(AuthConfigError))
+            .transpose()?;
         let policy = SessionPolicy::new(Duration::days(30)).map_err(|_| AuthConfigError)?;
         Ok(Self {
             repository: PgSessionRepository::new(pool),
@@ -436,11 +438,4 @@ mod tests {
         );
     }
 
-    #[test]
-    fn cookie_lifetime_matches_server_session_policy() {
-        assert_eq!(
-            SESSION_LIFETIME_SECONDS,
-            StdDuration::from_secs(SESSION_LIFETIME_SECONDS).as_secs()
-        );
-    }
 }
