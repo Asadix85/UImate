@@ -35,7 +35,7 @@ BEGIN
         OR p_subject ~ '[[:cntrl:]]'
         OR p_session_token IS NULL
         OR length(p_session_token) NOT BETWEEN 32 AND 256
-        OR p_session_token !~ '^[A-Za-z0-9]+
+        OR p_session_token !~ '^[A-Za-z0-9]+$'
         OR p_expires_at <= statement_timestamp()
         OR p_expires_at > statement_timestamp() + interval '30 days'
     THEN
