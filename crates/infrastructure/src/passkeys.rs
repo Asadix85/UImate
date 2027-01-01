@@ -251,7 +251,7 @@ impl PasskeyProvider {
             .map_err(|_| PasskeyProviderError::Serialization)?;
         let result = self
             .webauthn
-            .finish_passkey_authentication(&response, &state, credentials)
+            .finish_passkey_authentication(&response, &state)
             .map_err(|_| PasskeyProviderError::CeremonyRejected)?;
 
         let mut matched_credential_id = None;
