@@ -68,12 +68,18 @@ GRANT INSERT ON app.account_link_challenges TO uimate_runtime;
 GRANT UPDATE (consumed_at) ON app.account_link_challenges TO uimate_runtime;
 GRANT INSERT ON app.user_sessions TO uimate_runtime;
 GRANT UPDATE (revoked_at, last_seen_at) ON app.user_sessions TO uimate_runtime;
-GRANT SELECT ON app.institutions, app.connector_configs TO uimate_runtime;
+GRANT SELECT ON app.institutions, app.connector_configs, app.institution_sso_configs TO uimate_runtime;
+GRANT SELECT, INSERT ON app.passkey_credentials, app.recovery_codes TO uimate_runtime;
+GRANT UPDATE (sign_count, last_used_at, revoked_at, nickname) ON app.passkey_credentials TO uimate_runtime;
+GRANT UPDATE (used_at, revoked_at) ON app.recovery_codes TO uimate_runtime;
+GRANT SELECT, INSERT ON app.webauthn_challenges, app.oidc_auth_transactions TO uimate_runtime;
+GRANT UPDATE (consumed_at) ON app.webauthn_challenges, app.oidc_auth_transactions TO uimate_runtime;
 GRANT SELECT, INSERT, UPDATE ON app.user_connector_accounts, app.sync_runs, app.sync_checkpoints TO uimate_runtime;
 
 -- Audit writer: append only; no SELECT, UPDATE, DELETE, or RLS bypass.
 GRANT INSERT ON app.audit_events TO uimate_audit_writer;
 GRANT SELECT ON app.security_event_outbox TO uimate_outbox_worker;
+GRANT SELECT, INSERT, UPDATE ON app.durable_jobs TO uimate_outbox_worker;
 GRANT UPDATE (available_at, attempts, locked_at, lease_token, delivered_at, dead_lettered_at, last_error_code) ON app.security_event_outbox TO uimate_outbox_worker;
 
 -- Security operator: narrowly scoped cross-tenant role administration and audit.
