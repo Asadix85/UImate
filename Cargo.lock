@@ -1729,6 +1729,7 @@ dependencies = [
  "chrono",
  "tokio",
  "uimate-domain",
+ "uuid",
 ]
 
 [[package]]
