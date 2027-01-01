@@ -44,12 +44,53 @@ pub trait SessionClock: Send + Sync {
     fn now(&self) -> DateTime<Utc>;
 }
 
+/// Authenticated identity resolved from an active opaque session token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionPrincipal {
+    id: SessionId,
+    user_id: UserId,
+    expires_at: DateTime<Utc>,
+}
+
+impl SessionPrincipal {
+    /// Creates a principal from a trusted session repository result.
+    #[must_use]
+    pub const fn new(id: SessionId, user_id: UserId, expires_at: DateTime<Utc>) -> Self {
+        Self { id, user_id, expires_at }
+    }
+
+    /// Returns the resolved session identifier.
+    #[must_use]
+    pub const fn id(self) -> SessionId { self.id }
+
+    /// Returns the canonical UImate user identifier.
+    #[must_use]
+    pub const fn user_id(self) -> UserId { self.user_id }
+
+    /// Returns the session's absolute expiry instant.
+    #[must_use]
+    pub const fn expires_at(self) -> DateTime<Utc> { self.expires_at }
+}
+
 /// Persistence boundary for session state transitions.
 ///
 /// Implementations must perform rotation atomically and scope every query to
 /// the supplied user. Raw credentials may be used only to compute their
 /// database digest and must never be persisted or logged.
 pub trait SessionRepository: Send + Sync {
+    /// Resolves a raw bearer token to its active principal without user RLS context.
+    ///
+    /// Implementations must use a narrowly privileged database function, hash the
+    /// supplied token inside the database boundary, reject revoked/expired sessions
+    /// and inactive users, and never log or persist the raw token.
+    ///
+    /// # Errors
+    /// Returns an error when persistence fails.
+    fn resolve_session<'a>(
+        &'a self,
+        token: &'a str,
+    ) -> impl Future<Output = Result<Option<SessionPrincipal>, SessionRepositoryError>> + Send + 'a;
+
     /// Persists a session only when the user is allowed to authenticate.
     ///
     /// # Errors
@@ -348,14 +389,35 @@ mod tests {
     struct MemoryRepository(Mutex<Vec<MemorySession>>);
 
     struct MemorySession {
+        id: SessionId,
         user_id: UserId,
         token: String,
+        expires_at: DateTime<Utc>,
         revoked: bool,
     }
 
     // Keep the explicit Send future return type required by the production port.
     #[allow(clippy::manual_async_fn)]
     impl SessionRepository for MemoryRepository {
+        fn resolve_session<'a>(
+            &'a self,
+            token: &'a str,
+        ) -> impl std::future::Future<Output = Result<Option<super::SessionPrincipal>, SessionRepositoryError>> + Send + 'a {
+            async move {
+                if token.is_empty() || token.len() > 256 {
+                    return Ok(None);
+                }
+                let sessions = self.0.lock().expect("memory lock");
+                Ok(sessions.iter().find(|session| {
+                    session.token == token && !session.revoked && session.expires_at > Utc::now()
+                }).map(|session| super::SessionPrincipal::new(
+                    session.id,
+                    session.user_id,
+                    session.expires_at,
+                )))
+            }
+        }
+
         fn create_session<'a>(
             &'a self,
             user_id: UserId,
@@ -367,8 +429,10 @@ mod tests {
             async move {
                 let id = SessionId::new();
                 self.0.lock().expect("memory lock").push(MemorySession {
+                    id,
                     user_id,
                     token: token.to_owned(),
+                    expires_at: _expires_at,
                     revoked: false,
                 });
                 Ok(id)
@@ -395,8 +459,10 @@ mod tests {
                 current.revoked = true;
                 let id = SessionId::new();
                 sessions.push(MemorySession {
+                    id,
                     user_id,
                     token: next_token.to_owned(),
+                    expires_at: _expires_at,
                     revoked: false,
                 });
                 Ok(Some(id))
@@ -515,6 +581,37 @@ mod tests {
                 .await
                 .expect("revoked session stays revoked")
         );
+    }
+
+    #[tokio::test]
+    async fn repository_resolves_only_active_unexpired_sessions() {
+        let repository = MemoryRepository::default();
+        let user_id = UserId::new();
+        let expiry = Utc::now() + Duration::hours(1);
+        let session_id = repository
+            .create_session(user_id, "valid-token", expiry, None)
+            .await
+            .expect("create session");
+
+        let principal = repository
+            .resolve_session("valid-token")
+            .await
+            .expect("resolve session")
+            .expect("active session");
+        assert_eq!(principal.id(), session_id);
+        assert_eq!(principal.user_id(), user_id);
+        assert_eq!(principal.expires_at(), expiry);
+        assert!(repository.resolve_session("unknown-token").await.expect("lookup").is_none());
+        assert!(repository.resolve_session("").await.expect("empty lookup").is_none());
+
+        assert!(repository.revoke_session(user_id, "valid-token").await.expect("revoke"));
+        assert!(repository.resolve_session("valid-token").await.expect("lookup revoked").is_none());
+
+        repository
+            .create_session(user_id, "expired-token", Utc::now() - Duration::minutes(1), None)
+            .await
+            .expect("create expired session fixture");
+        assert!(repository.resolve_session("expired-token").await.expect("lookup expired").is_none());
     }
 
     #[tokio::test]
