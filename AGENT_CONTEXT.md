@@ -415,7 +415,9 @@ Implementation branch: `phase-3.4/passkey-and-institutional-oidc`; Draft PR [#13
 - [x] Applied the exact rustfmt changes reported by that CI run to the affected Rust modules.
 - [x] Tightened passkey authentication challenge expiry to the same maximum five-minute window already enforced for registration; both ceremony types now share the bounded-expiry validator.
 - [x] Restored CI to locked dependency checks; temporary diagnostic steps were removed and `--locked` restored for Clippy/tests.
-- [ ] Re-run CI on the updated branch and fix any subsequent compile, Clippy, test, migration or security failures. The previous CI run failed at `cargo fmt --check`; Clippy and Rust tests were skipped. The same run's `cargo check --workspace --all-targets` succeeded; frontend typecheck/build and dependency audit succeeded; Security workflow succeeded.
+- [x] First restored-workflow CI rerun passed `cargo fmt --check`; `cargo check` had passed in the earlier diagnostic run. Clippy then exposed nine lint issues (similar binding names, unused import, documentation formatting/missing docs, excessive function length and implicit Vec clones); Rust tests were skipped because Clippy failed.
+- [x] Fixed the reported Clippy issues: renamed the parsed redirect URL, removed the unused trait import, documented the provider type, added a narrowly scoped rationale-backed line-count allowance, corrected doc backticks and used explicit `Vec::clone()`.
+- [ ] Re-run CI after these Clippy fixes; Rust tests, PostgreSQL migration integration and the final security run must still pass before Phase 3.4 can be considered verified.
 - [ ] Add integration coverage for passkey repository transaction behavior and OIDC transaction persistence against disposable PostgreSQL where practical.
 - [ ] Wire public Axum auth routes, authenticated session middleware/cookie lifecycle, CSRF protections, OIDC callback state consumption and verified identity linking; these are not yet implemented.
 - [ ] Account-enumeration-safe passkey authentication endpoints, session issuance/rotation/revocation, recovery flows and identity lifecycle audit-outbox events remain outstanding.
