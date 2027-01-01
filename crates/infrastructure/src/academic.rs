@@ -3,13 +3,13 @@
 #![forbid(unsafe_code)]
 
 use chrono::{DateTime, Utc};
-use sqlx::{FromRow, PgPool};
+use sqlx::{FromRow, PgPool, postgres::PgRow, Row};
 use uimate_application::academic::{AcademicEventDraft, ManualTaskDraft};
 use uimate_domain::UserId;
 use uuid::Uuid;
 
 /// One item in the unified academic dashboard/change feed.
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone)]
 pub struct AcademicFeedItem {
     /// Internal entity identifier.
     pub id: Uuid,
@@ -28,7 +28,7 @@ pub struct AcademicFeedItem {
 }
 
 /// Course projection returned by the academic repository.
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone)]
 pub struct CourseRecord {
     /// Internal course identifier.
     pub id: Uuid,
@@ -40,6 +40,32 @@ pub struct CourseRecord {
     pub term_label: Option<String>,
     /// Instructor display name.
     pub instructor_name: Option<String>,
+}
+
+impl<'r> FromRow<'r, PgRow> for AcademicFeedItem {
+    fn from_row(row: &'r PgRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            id: row.try_get("id")?,
+            item_type: row.try_get("item_type")?,
+            title: row.try_get("title")?,
+            description: row.try_get("description")?,
+            occurs_at: row.try_get("occurs_at")?,
+            status: row.try_get("status")?,
+            course_id: row.try_get("course_id")?,
+        })
+    }
+}
+
+impl<'r> FromRow<'r, PgRow> for CourseRecord {
+    fn from_row(row: &'r PgRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            id: row.try_get("id")?,
+            course_code: row.try_get("course_code")?,
+            title: row.try_get("title")?,
+            term_label: row.try_get("term_label")?,
+            instructor_name: row.try_get("instructor_name")?,
+        })
+    }
 }
 
 /// PostgreSQL repository for courses, tasks, calendar and dashboard feed.
