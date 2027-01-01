@@ -345,10 +345,13 @@ pub async fn callback(
             return failure(StatusCode::UNAUTHORIZED, "unauthenticated");
         };
         let sessions = PgSessionRepository::new(state.pool.clone());
-        let principal = match sessions.resolve_session(&session_token).await {
-            Ok(Some(principal)) if principal.user_id().as_uuid() == link_user_uuid => principal,
-            _ => return failure(StatusCode::UNAUTHORIZED, "unauthenticated"),
-        };
+        let session_matches = matches!(
+            sessions.resolve_session(&session_token).await,
+            Ok(Some(principal)) if principal.user_id().as_uuid() == link_user_uuid
+        );
+        if !session_matches {
+            return failure(StatusCode::UNAUTHORIZED, "unauthenticated");
+        }
         let account_links = PgAccountLinkRepository::new(state.pool.clone());
         let outcome = account_links
             .link_oidc_identity(
@@ -361,15 +364,16 @@ pub async fn callback(
             )
             .await;
         return match outcome {
-            Ok(CompleteLinkOutcome::Linked(_)
-            | CompleteLinkOutcome::IdentityAlreadyLinked) => {
-                let _ = principal;
+            Ok(CompleteLinkOutcome::Linked(_)) => {
                 let mut response = StatusCode::NO_CONTENT.into_response();
                 response.headers_mut().insert(
                     axum::http::header::CACHE_CONTROL,
                     HeaderValue::from_static("no-store"),
                 );
                 response
+            }
+            Ok(CompleteLinkOutcome::IdentityAlreadyLinked) => {
+                failure(StatusCode::CONFLICT, "identity_link_conflict")
             }
             Ok(CompleteLinkOutcome::InactiveUser | CompleteLinkOutcome::InvalidChallenge) => {
                 failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected")
@@ -539,6 +543,7 @@ mod tests {
             pool,
             callback_url: None,
             protocol_key: None,
+            expected_origin: None,
         };
         let response = super::start_sign_in(
             axum::extract::State(state),
