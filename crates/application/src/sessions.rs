@@ -51,6 +51,10 @@ pub trait SessionClock: Send + Sync {
 /// database digest and must never be persisted or logged.
 pub trait SessionRepository: Send + Sync {
     /// Persists a session only when the user is allowed to authenticate.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the user is inactive or persistence fails.
     fn create_session<'a>(
         &'a self,
         user_id: UserId,
@@ -63,6 +67,10 @@ pub trait SessionRepository: Send + Sync {
     ///
     /// Returns no identifier when the predecessor is missing, expired, revoked,
     /// or belongs to a different user.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when persistence fails.
     fn rotate_session<'a>(
         &'a self,
         user_id: UserId,
@@ -73,6 +81,10 @@ pub trait SessionRepository: Send + Sync {
     ) -> impl Future<Output = Result<Option<SessionId>, SessionRepositoryError>> + Send + 'a;
 
     /// Revokes the matching active session, returning whether it was changed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when persistence fails.
     fn revoke_session<'a>(
         &'a self,
         user_id: UserId,
@@ -80,6 +92,10 @@ pub trait SessionRepository: Send + Sync {
     ) -> impl Future<Output = Result<bool, SessionRepositoryError>> + Send + 'a;
 
     /// Revokes every non-revoked session belonging to the user.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when persistence fails.
     fn revoke_all_sessions(
         &self,
         user_id: UserId,
@@ -443,7 +459,10 @@ mod tests {
         assert_eq!(token(&second), "test-token-2");
         assert!(!service.logout(user_id, token(&first)).await.expect("logout old session"));
         assert!(service.logout(user_id, token(&second)).await.expect("logout current session"));
-        assert_eq!(service.revoke_all(user_id).await.expect("revoke all"), 0);
+        let third = service.create(user_id, None).await.expect("create another session");
+        assert_eq!(token(&third), "test-token-3");
+        assert_eq!(service.revoke_all(user_id).await.expect("revoke all"), 1);
+        assert!(!service.logout(user_id, token(&third)).await.expect("revoked session stays revoked"));
     }
 
     #[tokio::test]
