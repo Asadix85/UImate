@@ -41,6 +41,8 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      - name: Refresh lockfile from workspace manifests (temporary diagnosis)
+        run: cargo check --offline --workspace --all-targets
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Run Clippy
