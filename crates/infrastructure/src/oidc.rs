@@ -6,11 +6,18 @@
 
 #![forbid(unsafe_code)]
 
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::HashSet,
+    future::Future,
+    io,
+    pin::Pin,
+    time::Duration,
+};
 
 use openidconnect::{
     AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce, OAuth2TokenResponse,
-    PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
+    AsyncHttpClient, HttpRequest, HttpResponse, PkceCodeChallenge, PkceCodeVerifier,
+    RedirectUrl, Scope, TokenResponse,
     core::{CoreAuthenticationFlow, CoreClient, CoreProviderMetadata},
     reqwest,
 };
@@ -99,10 +106,79 @@ impl std::fmt::Debug for VerifiedOidcIdentity {
     }
 }
 
+/// HTTP client that validates every OIDC discovery, JWKS and token endpoint request.
+struct AllowlistedHttpClient {
+    client: reqwest::Client,
+    allowed_hosts: HashSet<String>,
+}
+
+impl AllowlistedHttpClient {
+    fn new(allowed_hosts: HashSet<String>) -> Result<Self, OidcProviderError> {
+        let client = reqwest::ClientBuilder::new()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(10))
+            .no_proxy()
+            .build()
+            .map_err(|_| OidcProviderError::InvalidConfiguration)?;
+        Ok(Self {
+            client,
+            allowed_hosts,
+        })
+    }
+}
+
+impl<'c> AsyncHttpClient<'c> for AllowlistedHttpClient {
+    type Error = io::Error;
+    type Future =
+        Pin<Box<dyn Future<Output = Result<HttpResponse<Vec<u8>>, Self::Error>> + Send + 'c>>;
+
+    fn call(&'c self, request: HttpRequest<Vec<u8>>) -> Self::Future {
+        Box::pin(async move {
+            let url = Url::parse(&request.uri().to_string()).map_err(io::Error::other)?;
+            if !is_trusted_https_url(&url, &self.allowed_hosts) {
+                return Err(io::Error::other("OIDC endpoint is outside the allowlist"));
+            }
+
+            let response = self
+                .client
+                .request(request.method().clone(), url)
+                .headers(request.headers().clone())
+                .body(request.body().clone())
+                .send()
+                .await
+                .map_err(io::Error::other)?;
+
+            if response
+                .content_length()
+                .is_some_and(|length| length > 1_048_576)
+            {
+                return Err(io::Error::other("OIDC response exceeds size limit"));
+            }
+
+            let status = response.status();
+            let headers = response.headers().clone();
+            let mut body = Vec::new();
+            let mut response = response;
+            while let Some(chunk) = response.chunk().await.map_err(io::Error::other)? {
+                if body.len().saturating_add(chunk.len()) > 1_048_576 {
+                    return Err(io::Error::other("OIDC response exceeds size limit"));
+                }
+                body.extend_from_slice(&chunk);
+            }
+
+            let mut builder = HttpResponse::builder().status(status);
+            for (name, value) in &headers {
+                builder = builder.header(name, value);
+            }
+            builder.body(body).map_err(io::Error::other)
+        })
+    }
+}
+
 /// Trusted institutional OpenID Connect client.
 pub struct InstitutionalOidcProvider {
     client: CoreClient,
-    http_client: reqwest::Client,
+    http_client: AllowlistedHttpClient,
     issuer: String,
     allowed_hosts: HashSet<String>,
 }
@@ -149,13 +225,7 @@ impl InstitutionalOidcProvider {
             return Err(OidcProviderError::InvalidConfiguration);
         }
 
-        let http_client = reqwest::ClientBuilder::new()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(10))
-            .no_proxy()
-            .build()
-            .map_err(|_| OidcProviderError::InvalidConfiguration)?;
-
+        let http_client = AllowlistedHttpClient::new(allowed_hosts.clone())?;
         let metadata = CoreProviderMetadata::discover_async(issuer_url.clone(), &http_client)
             .await
             .map_err(|_| OidcProviderError::DiscoveryFailed)?;
