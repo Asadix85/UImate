@@ -25,6 +25,44 @@ impl PgSessionRepository {
         Self { pool }
     }
 
+    /// Refreshes the idle timestamp at most once every five minutes.
+    ///
+    /// Returns false when the session is revoked, absolutely expired, or idle-expired.
+    /// The five-minute write throttle avoids a database UPDATE on every API request.
+    pub async fn touch_session(
+        &self,
+        session_id: SessionId,
+        user_id: UserId,
+    ) -> Result<bool, SessionRepositoryError> {
+        let mut transaction = self.pool.begin().await.map_err(storage_error)?;
+        Self::set_user_context(&mut transaction, user_id).await?;
+
+        let touched = sqlx::query_scalar::<_, Uuid>(
+            "UPDATE app.user_sessions SET last_seen_at = statement_timestamp() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > statement_timestamp() AND last_seen_at > statement_timestamp() - interval '14 days' AND last_seen_at < statement_timestamp() - interval '5 minutes' RETURNING id",
+        )
+        .bind(session_id.as_uuid())
+        .bind(user_id.as_uuid())
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
+
+        let active = if touched.is_some() {
+            true
+        } else {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM app.user_sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > statement_timestamp() AND last_seen_at > statement_timestamp() - interval '14 days')",
+            )
+            .bind(session_id.as_uuid())
+            .bind(user_id.as_uuid())
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(storage_error)?
+        };
+
+        transaction.commit().await.map_err(storage_error)?;
+        Ok(active)
+    }
+
     async fn set_user_context(
         transaction: &mut Transaction<'_, Postgres>,
         user_id: UserId,
@@ -173,7 +211,7 @@ impl SessionRepository for PgSessionRepository {
                 "UPDATE app.user_sessions SET revoked_at = now() \
                  WHERE user_id = $1 \
                    AND token_hash = sha256(convert_to($2, 'UTF8')) \
-                   AND revoked_at IS NULL AND expires_at > now() \
+                   AND revoked_at IS NULL AND expires_at > now() AND last_seen_at > now() - interval '14 days' \
                  RETURNING id",
             )
             .bind(user_id.as_uuid())
