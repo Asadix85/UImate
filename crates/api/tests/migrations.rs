@@ -287,6 +287,30 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
             .expect("revoked fourth session"),
     );
 
+    let lifecycle_counts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT
+            COUNT(*) FILTER (WHERE event_type = 'session.created'),
+            COUNT(*) FILTER (WHERE event_type = 'session.rotated'),
+            COUNT(*) FILTER (WHERE event_type = 'session.revoked')
+         FROM app.security_event_outbox WHERE actor_user_id = $1",
+    )
+    .bind(first_user_id.as_uuid())
+    .fetch_one(&pool)
+    .await
+    .expect("read transactional session lifecycle events");
+    assert_eq!(lifecycle_counts, (3, 1, 3));
+
+    let token_leaks: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM app.security_event_outbox
+         WHERE actor_user_id = $1 AND metadata::text LIKE '%' || $2 || '%'",
+    )
+    .bind(first_user_id.as_uuid())
+    .bind(&first_token)
+    .fetch_one(&pool)
+    .await
+    .expect("check that session tokens are absent from outbox metadata");
+    assert_eq!(token_leaks, 0, "session tokens must never enter audit metadata");
+
     sqlx::query("UPDATE app.users SET status = 'suspended' WHERE id = $1")
         .bind(second_user_id.as_uuid())
         .execute(&pool)
