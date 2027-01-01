@@ -76,6 +76,14 @@ pub struct VerifiedOidcIdentity {
     subject: String,
 }
 
+#[cfg(test)]
+pub(crate) fn verified_identity_for_test(issuer: &str, subject: &str) -> VerifiedOidcIdentity {
+    VerifiedOidcIdentity {
+        issuer: issuer.to_owned(),
+        subject: subject.to_owned(),
+    }
+}
+
 impl VerifiedOidcIdentity {
     /// Returns the exact verified issuer URL.
     #[must_use]
