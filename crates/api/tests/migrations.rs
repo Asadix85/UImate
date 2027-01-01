@@ -160,6 +160,10 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .execute(&pool)
         .await
         .expect("grant RLS context helper");
+    sqlx::query("GRANT EXECUTE ON FUNCTION app.resolve_session(text) TO uimate_rls_test")
+        .execute(&pool)
+        .await
+        .expect("grant session resolver for idle-expiry integration test");
 
     let user_a: String =
         sqlx::query_scalar("INSERT INTO app.users DEFAULT VALUES RETURNING id::text")
