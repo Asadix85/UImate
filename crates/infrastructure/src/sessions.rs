@@ -5,7 +5,7 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgPool, Postgres, Transaction};
 use uimate_application::sessions::{
-    SessionRepository, SessionRepositoryError, SessionSecret, SessionTokenIssuer,
+    SessionClock, SessionRepository, SessionRepositoryError, SessionSecret, SessionTokenIssuer,
 };
 use uimate_domain::{SessionId, UserId};
 use uuid::Uuid;
@@ -182,6 +182,16 @@ impl SessionRepository for PgSessionRepository {
             transaction.commit().await.map_err(storage_error)?;
             Ok(result.rows_affected())
         }
+    }
+}
+
+/// Production UTC clock.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct SystemSessionClock;
+
+impl SessionClock for SystemSessionClock {
+    fn now(&self) -> DateTime<Utc> {
+        Utc::now()
     }
 }
 
