@@ -54,14 +54,22 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         .execute(&mut *transaction)
         .await
         .expect("grant temporary function ownership rights");
-    sqlx::query("GRANT SELECT ON app.users, app.user_sessions TO uimate_auth_lookup")
+    sqlx::query("GRANT SELECT ON app.users, app.user_sessions, app.external_identities TO uimate_auth_lookup")
         .execute(&mut *transaction)
         .await
-        .expect("grant minimal resolver table access");
+        .expect("grant minimal authentication lookup access");
+    sqlx::query("GRANT INSERT ON app.user_sessions, app.security_event_outbox TO uimate_auth_lookup")
+        .execute(&mut *transaction)
+        .await
+        .expect("grant narrow session issuance writes");
     sqlx::query("ALTER FUNCTION app.resolve_session(text) OWNER TO uimate_auth_lookup")
         .execute(&mut *transaction)
         .await
-        .expect("transfer function to restricted definer role");
+        .expect("transfer session resolver to restricted definer role");
+    sqlx::query("ALTER FUNCTION app.issue_oidc_session(text, text, text, timestamptz) OWNER TO uimate_auth_lookup")
+        .execute(&mut *transaction)
+        .await
+        .expect("transfer OIDC session issuer to restricted definer role");
     sqlx::query("REVOKE CREATE ON SCHEMA app FROM uimate_auth_lookup")
         .execute(&mut *transaction)
         .await
@@ -77,7 +85,15 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
     sqlx::query("GRANT EXECUTE ON FUNCTION app.resolve_session(text) TO uimate_runtime")
         .execute(&mut *transaction)
         .await
-        .expect("grant runtime access to resolver");
+        .expect("grant runtime access to session resolver");
+    sqlx::query("REVOKE ALL ON FUNCTION app.issue_oidc_session(text, text, text, timestamptz) FROM PUBLIC")
+        .execute(&mut *transaction)
+        .await
+        .expect("remove public OIDC session issuer access");
+    sqlx::query("GRANT EXECUTE ON FUNCTION app.issue_oidc_session(text, text, text, timestamptz) TO uimate_runtime")
+        .execute(&mut *transaction)
+        .await
+        .expect("grant runtime access to narrow OIDC session issuer");
     sqlx::query("REVOKE ALL ON FUNCTION app.current_user_id() FROM PUBLIC")
         .execute(&mut *transaction)
         .await
@@ -95,6 +111,22 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         .execute(&mut *transaction)
         .await
         .expect("insert synthetic user fixtures");
+
+    let oidc_provider = "oidc.test-provider";
+    let active_subject = "institution-subject-active";
+    let suspended_subject = "institution-subject-suspended";
+    sqlx::query(
+        "INSERT INTO app.external_identities (user_id, provider, provider_subject, verified_at) \
+         VALUES ($1, $3, $4, now()), ($2, $3, $5, now())",
+    )
+    .bind(active_user)
+    .bind(suspended_user)
+    .bind(oidc_provider)
+    .bind(active_subject)
+    .bind(suspended_subject)
+    .execute(&mut *transaction)
+    .await
+    .expect("insert linked OIDC identity fixtures");
 
     let valid_token = "test-session-token-valid";
     let expired_token = "test-session-token-expired";
@@ -164,6 +196,82 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
             .expect("invalid token lookup is a normal miss");
         assert!(result.is_none(), "token must not resolve: {token}");
     }
+
+    let direct_identity_visibility: i64 =
+        sqlx::query("SELECT count(*) AS count FROM app.external_identities")
+            .fetch_one(&mut *transaction)
+            .await
+            .expect("query identity table without user context")
+            .get("count");
+    assert_eq!(direct_identity_visibility, 0, "runtime must not enumerate external identities");
+
+    let oidc_token = "test-oidc-session-token-12345678901234567890";
+    let oidc_expiry = now + Duration::hours(1);
+    let issued = sqlx::query(
+        "SELECT user_id, session_id FROM app.issue_oidc_session($1, $2, $3, $4)",
+    )
+    .bind(oidc_provider)
+    .bind(active_subject)
+    .bind(oidc_token)
+    .bind(oidc_expiry)
+    .fetch_one(&mut *transaction)
+    .await
+    .expect("issue session for previously linked active OIDC identity");
+    let oidc_session_id: Uuid = issued.get("session_id");
+    assert_eq!(issued.get::<Uuid, _>("user_id"), active_user);
+
+    let suspended_issue = sqlx::query(
+        "SELECT session_id FROM app.issue_oidc_session($1, $2, $3, $4)",
+    )
+    .bind(oidc_provider)
+    .bind(suspended_subject)
+    .bind("test-oidc-session-token-suspended-123456")
+    .bind(oidc_expiry)
+    .fetch_optional(&mut *transaction)
+    .await
+    .expect("suspended identity is a normal authentication miss");
+    assert!(suspended_issue.is_none());
+
+    let unknown_issue = sqlx::query(
+        "SELECT session_id FROM app.issue_oidc_session($1, $2, $3, $4)",
+    )
+    .bind(oidc_provider)
+    .bind("unknown-subject")
+    .bind("test-oidc-session-token-unknown-1234567890")
+    .bind(oidc_expiry)
+    .fetch_optional(&mut *transaction)
+    .await
+    .expect("unknown identity is a normal authentication miss");
+    assert!(unknown_issue.is_none());
+
+    sqlx::query("RESET ROLE")
+        .execute(&mut *transaction)
+        .await
+        .expect("restore database owner role for assertions");
+    let stored_hash: Vec<u8> = sqlx::query_scalar(
+        "SELECT token_hash FROM app.user_sessions WHERE id = $1",
+    )
+    .bind(oidc_session_id)
+    .fetch_one(&mut *transaction)
+    .await
+    .expect("read OIDC session token digest");
+    let expected_hash = sqlx::query_scalar::<_, Vec<u8>>(
+        "SELECT sha256(convert_to($1, 'UTF8'))",
+    )
+    .bind(oidc_token)
+    .fetch_one(&mut *transaction)
+    .await
+    .expect("compute expected session digest");
+    assert_eq!(stored_hash, expected_hash);
+
+    let oidc_audit_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM app.security_event_outbox WHERE target_id = $1 AND event_type IN ('oidc.authenticated', 'session.created')",
+    )
+    .bind(oidc_session_id.to_string())
+    .fetch_one(&mut *transaction)
+    .await
+    .expect("read OIDC session audit events");
+    assert_eq!(oidc_audit_count, 2);
 
     transaction
         .rollback()
