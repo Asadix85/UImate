@@ -21,9 +21,7 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         .await
         .expect("connect to disposable PostgreSQL test database");
 
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let migrations_dir = manifest_dir.join("../../migrations");
-    let migrator = sqlx::migrate::Migrator::new(&migrations_dir)
+    let migrator = sqlx::migrate::Migrator::new(Path::new(MIGRATIONS_DIR))
         .await
         .expect("load repository migrations");
     migrator
