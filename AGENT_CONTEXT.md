@@ -3,7 +3,7 @@
 > **Read this file first before making any change to this repository.**
 >
 > Last updated: 2027-01-01  
-> Status: Phase 2 implementation complete; Phase 3 authentication direction accepted; implementation kickoff  
+> Status: Phase 3 authentication implementation in progress; Phase 3.5 session lifecycle hardening underway  
 > Product owner decisions in this file are authoritative unless superseded by a newer accepted ADR.
 
 ## 1. Mission
@@ -26,6 +26,7 @@ The product must be reliable, secure, accessible, mobile-first, and genuinely pl
 10. **No fake completion:** never claim tests, security checks, accessibility checks, or deployment validation ran unless they actually did. State limitations clearly.
 11. **Small coherent changes:** each phase should produce reviewable, tested increments. Do not scaffold empty directories or half-implemented features just to make the tree look complete.
 12. **Document decisions:** significant architecture/product decisions belong in `docs/adr/`; update this file when project status or decisions change.
+13. **Backend-first execution:** keep advancing backend implementation and verification until the backend exit gates are genuinely met; do not stop after a green subtask or pivot to frontend work while backend dependencies remain. After meaningful changes, update `AGENT_CONTEXT.md` and the active phase report. Never invent institution-specific LMS/SSO contracts, and never merge, deploy or start a beta without explicit product-owner approval.
 
 ## 3. Approved target architecture
 
