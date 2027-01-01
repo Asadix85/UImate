@@ -20,6 +20,7 @@
 - Updated `infra/ops/provision-identity-roles.sql` with the exact role ownership and function grants.
 - Added API unit tests for disabled OIDC, origin validation, cookie parsing, callback URL validation, key parsing, provider key stability, secure cookies and the 10-minute reauthentication window.
 - Extended PostgreSQL session integration coverage for OIDC session issuance and rotation timestamp preservation.
+- Added a PostgreSQL repository integration test for OIDC identity linking, user/config transaction binding, audit persistence and replay rejection.
 
 ## Required runtime configuration
 
@@ -30,16 +31,15 @@ No real University of Isfahan issuer, client ID, endpoints, redirect registratio
 ## Outstanding before this phase can be considered complete
 
 1. Final-SHA CI, Security and PostgreSQL integration checks must pass.
-2. Add a full repository integration test for the OIDC account-link completion transaction.
-3. Add HTTP integration tests for login and account-link callbacks against a controlled/mock OIDC provider.
-4. Add abuse/rate limiting for public OIDC start and callback endpoints.
-5. Add operational SSO configuration validation and secret-rotation runbook.
-6. Decide and implement the initial account provisioning and recovery workflow. Current policy is fail-closed: no auto-provisioning and no email-based identity linking.
-7. Obtain and validate official institutional OIDC configuration before enabling the provider.
-8. No production deployment or beta is authorized by this branch.
+2. Add HTTP integration tests for login and account-link callbacks against a controlled/mock OIDC provider.
+3. Add abuse/rate limiting for public OIDC start and callback endpoints.
+4. Add operational SSO configuration validation and secret-rotation runbook.
+5. Decide and implement the initial account provisioning and recovery workflow. Current policy is fail-closed: no auto-provisioning and no email-based identity linking.
+6. Obtain and validate official institutional OIDC configuration before enabling the provider.
+7. No production deployment or beta is authorized by this branch.
 
 ## Verification
 
-- Latest CI run: `53205237689` — pending at report creation.
-- Latest Security run: `53205237700` — in progress at report creation.
+- Latest CI run: `53207153786` — queued at report update.
+- Latest Security run: `53207153790` — queued at report update.
 - Do not mark this phase complete based on earlier commits. Verify the exact final branch SHA after all changes.
