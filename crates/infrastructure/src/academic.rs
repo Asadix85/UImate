@@ -220,9 +220,10 @@ impl PgAcademicRepository {
                SELECT id, 'assignment'::text AS item_type, title, description, due_at AS occurs_at, status, course_id \
                  FROM app.academic_assignments WHERE user_id = $1 AND due_at >= $2 AND due_at < $3 \
                UNION ALL \
-               SELECT id, 'manual_task', title, description, due_at, \
+               SELECT id, 'manual_task', title, description, COALESCE(due_at, created_at), \
                  CASE WHEN completed_at IS NULL THEN 'open' ELSE 'completed' END, course_id \
-                 FROM app.manual_tasks WHERE user_id = $1 AND due_at >= $2 AND due_at < $3 \
+                 FROM app.manual_tasks WHERE user_id = $1 \
+                   AND COALESCE(due_at, created_at) >= $2 AND COALESCE(due_at, created_at) < $3 \
                UNION ALL \
                SELECT id, 'event', title, description, starts_at, event_type, course_id \
                  FROM app.academic_events WHERE user_id = $1 AND starts_at >= $2 AND starts_at < $3 \
