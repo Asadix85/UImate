@@ -290,10 +290,10 @@ Before reporting completion:
 - [x] Implement provider-neutral session creation, atomic rotation, logout and revoke-all application use cases.
 - [x] Add PostgreSQL session persistence with transaction-local user context, active-user checks, SHA-256 token digests, and atomic predecessor/successor rotation.
 - [x] Add a secure opaque token issuer and production UTC clock adapter.
-- [ ] Verify the session lifecycle slice in CI and add database-level concurrency/role integration coverage.
+- [x] Verify the session lifecycle slice in CI; add PostgreSQL integration coverage for a direct non-superuser runtime login, digest-only storage, cross-user denial, concurrent rotation, logout/revoke-all and suspended-user denial.
 - [ ] Implement account-link challenge creation/consumption and replay/concurrency tests.
 - CI at PR run `53154734183` passed Rust formatting, Clippy, migration/RLS tests, frozen frontend install/build and pnpm audit; Security run `53154734243` passed Gitleaks and cargo-audit.
-- Session lifecycle implementation branch: `phase-2.1/session-lifecycle`; review PR and CI verification are pending.
+- Session lifecycle branch: `phase-2.1/session-lifecycle`; Draft PR [#4](https://github.com/Asadix85/UImate/pull/4). CI run [53158076522](https://github.com/Asadix85/UImate/actions/runs/53158076522) and Security run [53158076537](https://github.com/Asadix85/UImate/actions/runs/53158076537) passed.
 - Authentication provider, recovery, exact session lifetime and support access remain product-owner decisions. No sign-in method or production TTL has been selected.
 
 ## 13. Authoritative project documents
