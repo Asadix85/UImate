@@ -50,6 +50,8 @@ impl PgSessionRepository {
     }
 }
 
+// Keep the explicit Send future contract required by the application port.
+#[allow(clippy::manual_async_fn)]
 impl SessionRepository for PgSessionRepository {
     fn create_session<'a>(
         &'a self,
@@ -215,6 +217,7 @@ impl SessionTokenIssuer for UuidSessionTokenIssuer {
     }
 }
 
+#[allow(clippy::needless_pass_by_value)]
 fn storage_error(error: sqlx::Error) -> SessionRepositoryError {
     tracing::error!(error = %error, "session persistence operation failed");
     SessionRepositoryError
