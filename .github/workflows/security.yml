@@ -5,7 +5,7 @@ on:
   push:
     branches:
       - main
-      - phase-1/foundation
+      - 'phase-*/**'
   schedule:
     - cron: "23 5 * * 1"
 
