@@ -23,8 +23,8 @@ Session lifecycle Draft PR: [#4](https://github.com/Asadix85/UImate/pull/4)
 ## Verified
 
 Session lifecycle PR #4 checks (latest head):
-- CI [53158076522](https://github.com/Asadix85/UImate/actions/runs/53158076522): passed Rust formatting, Clippy, unit tests, PostgreSQL migrations/RLS and real session-adapter integration tests; frontend typecheck/build and pnpm audit passed.
-- Security [53158076537](https://github.com/Asadix85/UImate/actions/runs/53158076537): passed Gitleaks and cargo-audit.
+- CI [53158254757](https://github.com/Asadix85/UImate/actions/runs/53158254757): passed Rust formatting, Clippy, unit tests, PostgreSQL migrations/RLS and real session-adapter integration tests; frontend typecheck/build and pnpm audit passed.
+- Security [53158254735](https://github.com/Asadix85/UImate/actions/runs/53158254735): passed Gitleaks and cargo-audit.
 
 Latest Phase 2 base PR checks:
 - Rust formatting — passed.
