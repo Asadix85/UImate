@@ -13,14 +13,14 @@ use uimate_application::{
         ProviderVerificationError, UnlinkOutcome, VerifiedProviderSubject,
     },
     audit::{AuditEvent, AuditOutcome, AuditWriter},
-    roles::{PrivilegedRole, RoleChangeOutcome, RoleManagementService},
+    roles::{PrivilegedRole, RoleChangeOutcome, RoleManagementService, RoleQueryService},
     sessions::{SessionError, SessionPolicy, SessionService},
 };
 use uimate_domain::{ProviderKey, UserId};
 use uimate_infrastructure::{
     account_links::{PgAccountLinkRepository, SystemAccountLinkClock, UuidLinkChallengeIssuer},
     audit::PgAuditWriter,
-    roles::PgRoleAssignmentRepository,
+    roles::{PgRoleAssignmentRepository, PgRoleQueryRepository},
     sessions::{PgSessionRepository, SystemSessionClock, UuidSessionTokenIssuer},
 };
 
@@ -535,7 +535,7 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
         .execute(&pool)
         .await
         .expect("grant account-link schema usage");
-    sqlx::query("GRANT SELECT ON app.users, app.account_link_challenges, app.external_identities TO uimate_link_test")
+    sqlx::query("GRANT SELECT ON app.users, app.account_link_challenges, app.external_identities, app.role_assignments TO uimate_link_test")
         .execute(&pool).await.expect("grant account-link reads");
     sqlx::query(
         "GRANT INSERT ON app.account_link_challenges, app.external_identities TO uimate_link_test",
@@ -615,6 +615,21 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
         SystemAccountLinkClock,
         TestProviderVerifier,
         LinkChallengePolicy::new(Duration::minutes(5)).expect("valid challenge policy"),
+    );
+
+    sqlx::query("INSERT INTO app.role_assignments (user_id, role_key) VALUES ($1, 'support_agent')")
+        .bind(user_a.as_uuid())
+        .execute(&pool)
+        .await
+        .expect("seed user-scoped role lookup fixture");
+    let role_query = RoleQueryService::new(PgRoleQueryRepository::new(link_pool.clone()));
+    assert_eq!(
+        role_query.active_roles(user_a).await.expect("read user A roles"),
+        vec![PrivilegedRole::SupportAgent],
+    );
+    assert!(
+        role_query.active_roles(user_b).await.expect("read user B roles").is_empty(),
+        "role lookup must not reveal another user's assignments"
     );
 
     let telegram = ProviderKey::parse("telegram").expect("valid provider");
