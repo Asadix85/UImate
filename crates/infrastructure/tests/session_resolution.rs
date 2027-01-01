@@ -58,6 +58,10 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         .execute(&mut *transaction)
         .await
         .expect("grant minimal authentication lookup access");
+    sqlx::query("GRANT EXECUTE ON FUNCTION app.current_user_id() TO uimate_auth_lookup")
+        .execute(&mut *transaction)
+        .await
+        .expect("grant auth lookup RLS context helper");
     sqlx::query(
         "GRANT INSERT ON app.user_sessions, app.security_event_outbox TO uimate_auth_lookup",
     )
