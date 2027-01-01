@@ -8,7 +8,7 @@ UPDATE app.user_sessions
    SET authenticated_at = created_at;
 
 ALTER TABLE app.user_sessions
-    ALTER COLUMN authenticated_at SET DEFAULT statement_timestamp(),
+    ALTER COLUMN authenticated_at SET DEFAULT now(),
     ALTER COLUMN authenticated_at SET NOT NULL,
     ADD CONSTRAINT user_sessions_authentication_before_creation
         CHECK (authenticated_at <= created_at);
