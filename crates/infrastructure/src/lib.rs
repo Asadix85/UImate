@@ -15,3 +15,5 @@ pub mod roles;
 pub mod sessions;
 /// Durable security-event outbox dispatcher.
 pub mod outbox;
+/// PostgreSQL durable job queue for connector synchronization.
+pub mod jobs;
