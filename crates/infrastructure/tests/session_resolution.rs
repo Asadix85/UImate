@@ -18,7 +18,8 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
 
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let migrations_dir = manifest_dir.join("../../migrations");
-    let migrator = sqlx::migrate::Migrator::new(&migrations_dir)
+    let migration_source = migrations_dir.to_str().expect("valid migration path");
+    let migrator = sqlx::migrate::Migrator::new(migration_source)
         .await
         .expect("load repository migrations");
     migrator
