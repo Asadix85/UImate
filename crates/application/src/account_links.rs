@@ -52,7 +52,7 @@ impl VerifiedProviderSubject {
     /// freshness and exact challenge binding.
     ///
     /// # Errors
-    /// Returns InvalidProof for an empty, oversized or control-character subject.
+    /// Returns `InvalidProof` for an empty, oversized or control-character subject.
     pub fn from_verified_provider(
         value: impl Into<String>,
     ) -> Result<Self, ProviderVerificationError> {
@@ -74,6 +74,9 @@ impl VerifiedProviderSubject {
 /// Raw proofs must never be logged or persisted.
 pub trait ProviderProofVerifier: Send + Sync {
     /// Verifies a provider proof for the supplied one-time challenge.
+    ///
+    /// # Errors
+    /// Returns an error for invalid proof or provider unavailability.
     fn verify<'a>(
         &'a self,
         provider: &'a ProviderKey,
@@ -120,6 +123,9 @@ pub enum UnlinkOutcome {
 /// Persistence port for one-time challenges and external identity ownership.
 pub trait AccountLinkRepository: Send + Sync {
     /// Replaces prior pending challenges for this user/provider and stores a digest.
+    ///
+    /// # Errors
+    /// Returns an error when persistence fails.
     fn create_challenge<'a>(
         &'a self,
         user_id: UserId,
@@ -129,6 +135,9 @@ pub trait AccountLinkRepository: Send + Sync {
     ) -> impl Future<Output = Result<bool, AccountLinkRepositoryError>> + Send + 'a;
 
     /// Atomically consumes a valid challenge and inserts its verified provider identity.
+    ///
+    /// # Errors
+    /// Returns an error when persistence fails.
     fn consume_and_link<'a>(
         &'a self,
         user_id: UserId,
@@ -139,6 +148,9 @@ pub trait AccountLinkRepository: Send + Sync {
     ) -> impl Future<Output = Result<CompleteLinkOutcome, AccountLinkRepositoryError>> + Send + 'a;
 
     /// Removes an identity only when another external identity remains linked.
+    ///
+    /// # Errors
+    /// Returns an error when persistence fails.
     fn unlink<'a>(
         &'a self,
         user_id: UserId,
@@ -167,7 +179,7 @@ impl LinkChallengePolicy {
     /// Creates a policy with a positive challenge lifetime.
     ///
     /// # Errors
-    /// Returns InvalidPolicy for a non-positive lifetime.
+    /// Returns `InvalidPolicy` for a non-positive lifetime.
     pub fn new(lifetime: Duration) -> Result<Self, AccountLinkError> {
         if lifetime <= Duration::zero() {
             return Err(AccountLinkError::InvalidPolicy);
@@ -255,7 +267,7 @@ where
         }
     }
 
-    /// Issues a challenge for an already authenticated UImate user.
+    /// Issues a challenge for an already authenticated `UImate` user.
     ///
     /// # Errors
     /// Returns an error for invalid expiry arithmetic or repository failure.
