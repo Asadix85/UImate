@@ -23,6 +23,8 @@ pub mod oidc_transactions;
 pub mod roles;
 /// Server-side WebAuthn passkey ceremony and credential verifier.
 pub mod passkeys;
+/// PostgreSQL passkey ceremony and credential repository.
+pub mod passkey_repository;
 /// PostgreSQL-backed session lifecycle adapter and secure token issuer.
 pub mod sessions;
 /// User-scoped sync runs, records and checkpoint persistence.
