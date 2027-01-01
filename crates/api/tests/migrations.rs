@@ -314,6 +314,72 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         "session tokens must never enter audit metadata"
     );
 
+    let activity_repository = PgSessionRepository::new(role_pool.clone());
+    let recently_used = session_service
+        .create(first_user_id, None)
+        .await
+        .expect("create session for idle activity test");
+    sqlx::query(
+        "UPDATE app.user_sessions SET last_seen_at = now() - interval '6 minutes' WHERE id = $1",
+    )
+    .bind(recently_used.id().as_uuid())
+    .execute(&pool)
+    .await
+    .expect("age session activity timestamp");
+    assert!(
+        activity_repository
+            .touch_session(recently_used.id(), first_user_id)
+            .await
+            .expect("refresh recent session activity"),
+        "an active session inside the idle window remains valid"
+    );
+    let refreshed_at: chrono::DateTime<chrono::Utc> =
+        sqlx::query_scalar("SELECT last_seen_at FROM app.user_sessions WHERE id = $1")
+            .bind(recently_used.id().as_uuid())
+            .fetch_one(&pool)
+            .await
+            .expect("read refreshed activity timestamp");
+    assert!(
+        refreshed_at > chrono::Utc::now() - chrono::Duration::minutes(1),
+        "activity should refresh when the five-minute throttle elapses"
+    );
+
+    let idle_expired = session_service
+        .create(first_user_id, None)
+        .await
+        .expect("create session for idle-expiry test");
+    sqlx::query(
+        "UPDATE app.user_sessions SET last_seen_at = now() - interval '15 days' WHERE id = $1",
+    )
+    .bind(idle_expired.id().as_uuid())
+    .execute(&pool)
+    .await
+    .expect("expire session by idle age");
+    assert!(
+        activity_repository
+            .resolve_session(idle_expired.token().expose())
+            .await
+            .expect("resolve idle-expired session")
+            .is_none(),
+        "session resolver must reject sessions idle for more than fourteen days"
+    );
+    assert!(
+        !activity_repository
+            .touch_session(idle_expired.id(), first_user_id)
+            .await
+            .expect("reject idle-expired session activity"),
+        "idle-expired sessions cannot be revived by touching them"
+    );
+    assert!(
+        matches!(
+            session_service
+                .rotate(first_user_id, idle_expired.token().expose(), None)
+                .await,
+            Err(SessionError::InvalidSession)
+        ),
+        "idle-expired sessions cannot be rotated"
+    );
+
     sqlx::query("UPDATE app.users SET status = 'suspended' WHERE id = $1")
         .bind(second_user_id.as_uuid())
         .execute(&pool)
