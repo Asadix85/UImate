@@ -9,6 +9,7 @@ UImate brings courses, assignments, deadlines, calendars, university information
 ## Architecture & planning
 
 - [Product architecture and roadmap](docs/PRODUCT_ARCHITECTURE_AND_ROADMAP.md)
+- [Phase 0 discovery report](docs/PHASE_0_DISCOVERY_REPORT.md)
 - [Master engineering prompt](docs/MASTER_IMPLEMENTATION_PROMPT.md)
 
 ## Direction
