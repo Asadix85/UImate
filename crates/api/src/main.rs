@@ -89,7 +89,6 @@ async fn ready(State(state): State<AppState>) -> Response {
         passkey_auth::AuthenticationStartResponse,
         passkey_auth::FinishAuthenticationRequest,
         passkey_auth::PasskeyAuthErrorResponse,
-        oidc_auth::OidcCallbackQuery,
         oidc_auth::OidcLinkStartResponse,
         oidc_auth::OidcAuthErrorResponse
     )),
