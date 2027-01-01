@@ -331,6 +331,47 @@ mod tests {
     }
 
     #[test]
+    fn rejects_malformed_hash_and_oversized_payload() {
+        let now = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let malformed = signed_payload(1_800_000_000).replace(
+            &signed_payload(1_800_000_000)
+                .split("hash=")
+                .nth(1)
+                .expect("signed hash"),
+            "not-a-digest",
+        );
+        assert_eq!(
+            verifier().verify(&malformed, now),
+            Err(TelegramInitDataError::InvalidPayload)
+        );
+        assert_eq!(
+            verifier().verify(&"x".repeat(16_385), now),
+            Err(TelegramInitDataError::InvalidPayload)
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_policy_and_empty_bot_token() {
+        assert_eq!(
+            TelegramInitDataPolicy::new(Duration::ZERO, Duration::ZERO).err(),
+            Some(TelegramInitDataError::InvalidPolicy)
+        );
+        assert_eq!(
+            TelegramInitDataPolicy::new(Duration::from_secs(60), Duration::from_secs(61)).err(),
+            Some(TelegramInitDataError::InvalidPolicy)
+        );
+        assert_eq!(
+            TelegramInitDataVerifier::new(
+                "   ",
+                TelegramInitDataPolicy::new(Duration::from_secs(60), Duration::ZERO)
+                    .expect("valid policy"),
+            )
+            .err(),
+            Some(TelegramInitDataError::InvalidConfiguration)
+        );
+    }
+
+    #[test]
     fn debug_output_never_contains_bot_token() {
         assert!(!format!("{:?}", verifier()).contains(BOT_TOKEN));
     }
