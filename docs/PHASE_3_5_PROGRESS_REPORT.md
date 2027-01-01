@@ -1,6 +1,6 @@
 # Phase 3.5 — Authenticated session HTTP boundary
 
-**Status:** session lifecycle outbox slice implemented; CI verification pending  
+**Status:** session lifecycle outbox slice implemented and CI/security verified; HTTP auth flow remains incomplete  
 **Branch:** `phase-3.5/auth-api-session-boundary`  
 **Parent:** Phase 3.4 passkey/OIDC foundations
 
@@ -32,6 +32,8 @@ Expose the existing server-side session lifecycle through a narrow Axum boundary
 - [x] Event metadata contains only session identifiers and a device-label-presence flag; raw session tokens and device-label contents are never copied into the outbox.
 - [x] Runtime role provisioning grants INSERT-only access to `app.security_event_outbox`; the application role receives no SELECT/UPDATE/DELETE privileges on that table.
 - [x] PostgreSQL integration coverage asserts created/rotated/revoked event counts and verifies the issued session token is absent from outbox metadata.
+- [x] Existing non-superuser PostgreSQL session integration coverage still proves SHA-256-only token storage, cross-user rotation denial, exactly-one-winner concurrent rotation, predecessor invalidation, logout and revoke-all.
+- [x] Latest head `fd8aa491c1f0ce22b5a545d12cf066cee0f38aa1` passed [CI 53192398661](https://github.com/Asadix85/UImate/actions/runs/53192398661) and [Security 53192398633](https://github.com/Asadix85/UImate/actions/runs/53192398633). CI includes formatting, Clippy with warnings denied, workspace tests, PostgreSQL integration tests, frontend typecheck/build and production dependency audit.
 - Dedicated PostgreSQL integration tests for Passkey repository transactions and OIDC transaction consume/encryption are still outstanding from Phase 3.4.
 
 ## Verification
@@ -44,7 +46,7 @@ Expose the existing server-side session lifecycle through a narrow Axum boundary
 ## Exit criteria
 
 1. All CI and security workflows pass on the final Phase 3.5 head.
-2. Route/middleware tests prove unauthenticated denial, duplicate-cookie denial, exact-Origin enforcement, token rotation single-use behavior and logout revocation.
+2. Unit tests prove cookie parsing and exact-Origin checks; dedicated PostgreSQL-backed HTTP middleware/route tests are still required for unauthenticated denial and route-level revocation behavior.
 3. PostgreSQL tests prove current-session resolution and atomic rotation/revocation under the ordinary non-BYPASSRLS runtime role.
 4. Session lifecycle events are emitted durably to the security outbox without logging token material.
 5. Verified OIDC sign-in or Passkey authentication is connected to session issuance without account enumeration or implicit identity merging.
