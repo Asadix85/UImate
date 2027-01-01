@@ -27,6 +27,7 @@ The identity schema already reserves one-time link challenges, external identiti
 
 - The ordinary runtime pool must never be reused for audit or security-operator adapters.
 - Application hosts must keep separate credentials/pools for audit writes and privileged role operations.
+- Session and account-link lifecycle events are not yet emitted to the audit table. Add a transactional outbox/dispatcher before production authentication rollout.
 - A concrete Telegram verifier is not implemented in this slice. Tests use a synthetic verifier and prove only the application/database contract, not Telegram cryptographic verification.
 - No sign-in mechanism, account-recovery path, session TTL, support impersonation or first institution is selected here.
 - Identity HTTP endpoints remain deferred until those product decisions are approved.
