@@ -385,7 +385,7 @@ fn clear_cookie(mut response: Response) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use axum::http::{HeaderMap, HeaderValue, header::{COOKIE, ORIGIN}};
+    use axum::{http::{HeaderMap, HeaderValue, header::{COOKIE, ORIGIN}}, response::IntoResponse};
 
     use super::{normalize_allowed_origin, origin_is_allowed, read_session_cookie};
 
