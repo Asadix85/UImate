@@ -16,3 +16,5 @@ ALTER TABLE app.passkey_credentials
             AND octet_length(credential_data::text) <= 32768
         );
 
+
+ALTER TABLE app.passkey_credentials DROP COLUMN public_key_cose;
