@@ -1018,6 +1018,7 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)]
 async fn durable_jobs_are_idempotent_leased_and_dead_lettered() {
     let database_url = std::env::var("DATABASE_URL")
         .expect("DATABASE_URL must point to a disposable test database");
