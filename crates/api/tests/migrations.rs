@@ -617,18 +617,27 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
         LinkChallengePolicy::new(Duration::minutes(5)).expect("valid challenge policy"),
     );
 
-    sqlx::query("INSERT INTO app.role_assignments (user_id, role_key) VALUES ($1, 'support_agent')")
-        .bind(user_a.as_uuid())
-        .execute(&pool)
-        .await
-        .expect("seed user-scoped role lookup fixture");
+    sqlx::query(
+        "INSERT INTO app.role_assignments (user_id, role_key) VALUES ($1, 'support_agent')",
+    )
+    .bind(user_a.as_uuid())
+    .execute(&pool)
+    .await
+    .expect("seed user-scoped role lookup fixture");
     let role_query = RoleQueryService::new(PgRoleQueryRepository::new(link_pool.clone()));
     assert_eq!(
-        role_query.active_roles(user_a).await.expect("read user A roles"),
+        role_query
+            .active_roles(user_a)
+            .await
+            .expect("read user A roles"),
         vec![PrivilegedRole::SupportAgent],
     );
     assert!(
-        role_query.active_roles(user_b).await.expect("read user B roles").is_empty(),
+        role_query
+            .active_roles(user_b)
+            .await
+            .expect("read user B roles")
+            .is_empty(),
         "role lookup must not reveal another user's assignments"
     );
 

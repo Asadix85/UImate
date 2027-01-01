@@ -28,9 +28,8 @@ impl RoleQueryRepository for PgRoleQueryRepository {
     fn active_roles<'a>(
         &'a self,
         user_id: UserId,
-    ) -> impl std::future::Future<Output = Result<Vec<PrivilegedRole>, RoleRepositoryError>>
-           + Send
-           + 'a {
+    ) -> impl std::future::Future<Output = Result<Vec<PrivilegedRole>, RoleRepositoryError>> + Send + 'a
+    {
         async move {
             let mut tx = self.pool.begin().await.map_err(storage_error)?;
             sqlx::query("SELECT set_config('app.user_id', $1, true)")
