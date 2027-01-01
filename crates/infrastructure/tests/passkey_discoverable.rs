@@ -5,9 +5,9 @@ use std::{env, path::Path};
 use chrono::{Duration, Utc};
 use serde_json::json;
 use sqlx::{Row, postgres::PgPoolOptions};
+use uimate_infrastructure::{passkey_repository::PgPasskeyRepository, passkeys::PasskeyProvider};
 use url::Url;
 use uuid::Uuid;
-use uimate_infrastructure::{passkey_repository::PgPasskeyRepository, passkeys::PasskeyProvider};
 
 static MIGRATIONS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../migrations");
 
