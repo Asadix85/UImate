@@ -30,6 +30,7 @@ These are product/security decisions, not implementation details. Do not silentl
 ## Phase 3 implementation sequence
 
 1. Record approved authentication/recovery/session choices in ADRs and update the threat model.
+2. Add a transactional audit outbox and dispatcher for session and account-link lifecycle events before exposing production authentication routes.
 2. Implement the selected primary authenticator and account bootstrap flow.
 3. Add versioned identity/session API routes and middleware; derive user identity only from verified server-side session state.
 4. Implement concrete provider proof verifiers. For Telegram, validate the official signed initData server-side, freshness, challenge binding and replay behavior; never trust initDataUnsafe or a client-submitted Telegram ID.
