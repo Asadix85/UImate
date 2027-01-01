@@ -90,7 +90,7 @@ impl SessionRepository for PgSessionRepository {
         next_token: &'a str,
         expires_at: DateTime<Utc>,
         device_label: Option<&'a str>,
-    ) -> impl std::future::Future<Output = Result<Option<SessionId, SessionRepositoryError>> + Send + 'a
+    ) -> impl std::future::Future<Output = Result<Option<SessionId>, SessionRepositoryError>> + Send + 'a
     {
         async move {
             let mut transaction = self.pool.begin().await.map_err(storage_error)?;
