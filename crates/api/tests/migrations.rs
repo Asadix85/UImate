@@ -1641,11 +1641,18 @@ async fn security_outbox_uses_separate_worker_and_audit_writer_roles() {
     );
 
     let dispatcher = PgSecurityEventOutbox::new(outbox_pool.clone(), audit_pool.clone());
+    let pending_before_dispatch: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM app.security_event_outbox
+         WHERE delivered_at IS NULL AND dead_lettered_at IS NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("count pending security events");
     let first = dispatcher
-        .dispatch_once(8)
+        .dispatch_once(100)
         .await
-        .expect("dispatch synthetic security event");
-    assert_eq!(first.delivered, 1);
+        .expect("dispatch pending security events");
+    assert_eq!(i64::from(first.delivered), pending_before_dispatch);
     assert_eq!(first.failed, 0);
     let second = dispatcher
         .dispatch_once(8)
