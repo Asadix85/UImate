@@ -396,3 +396,33 @@ If this file conflicts with an accepted ADR, the ADR controls the specific decis
 - [ ] No hosting provider/region, production secrets, database roles, monitoring, backup/restore drill or beta cohort has been provisioned.
 - [ ] Phase 7 is planning-only and cannot waive Phase 3–6 dependencies.
 - No production deployment, live university connection or beta release is authorized.
+
+
+### Phase 6 verification update (2027-01-01)
+
+- [x] CI run 53179325520 (push) and 53179333063 (pull_request) passed on head `5d2e1488a9c069e290d7f79d7e5b19b0a401e040`.
+- [x] Security run 53179325379 (push) and 53179333086 (pull_request) passed on the same head.
+- [ ] Passing automation does not close browser, accessibility, real Telegram or authenticated journey acceptance.
+
+### Phase 7 — dependency closure and launch hardening plan
+
+- [x] Created `phase-7/launch-hardening` from the Phase 6 branch.
+- [x] Added `docs/DEPENDENCY_CLOSURE_REGISTER.md` with the verified stacked PR chain and outstanding implementation blockers.
+- [x] Added `docs/PHASE_7_EXECUTION_PLAN.md` with dependency-first execution order, release blockers and exit criteria.
+- [ ] Phase 2 review/merge chain, Phase 3 cryptographic authentication, Phase 4 authorized connector/worker execution, Phase 5 authenticated academic APIs and Phase 6 functional journeys are not closed.
+- [ ] Staging, managed secrets, monitoring, backups, restore drill, operational runbooks and security review are not implemented.
+- [ ] Final browser, accessibility, RTL/LTR, responsive and real Telegram tests are deliberately reserved for the final Phase 7 acceptance gate.
+- No production deployment or beta release is authorized.
+
+### Phase 8 — intelligent student tools
+
+- [x] Added `docs/PHASE_8_INTELLIGENT_STUDENT_TOOLS.md` defining source-grounded AI, privacy, authorization, evaluation and opt-in requirements.
+- [ ] Blocked until Phase 7 passes; no AI provider, vector database or production AI feature has been provisioned.
+
+### Phase 9 — student ecosystem and campus services
+
+- [x] Added `docs/PHASE_9_STUDENT_ECOSYSTEM.md` defining resource library, campus services, support and opt-in study groups.
+- [ ] Blocked until Phase 7 core readiness and relevant Phase 8 privacy/data-quality gates pass.
+- [ ] No community access, public directory, uploads, group messaging or location tracking is enabled.
+
+See `docs/DEPENDENCY_CLOSURE_REGISTER.md` for the current authoritative dependency list. Documentation of a phase is not implementation completion.
