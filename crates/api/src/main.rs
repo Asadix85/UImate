@@ -2,6 +2,8 @@
 
 use std::{env, net::SocketAddr};
 
+pub mod telegram_init_data;
+
 use axum::{
     Json, Router,
     extract::State,
