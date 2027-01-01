@@ -170,6 +170,31 @@ CREATE TABLE app.sync_checkpoints (
         REFERENCES app.user_connector_accounts(user_id, id)
 );
 
+-- Durable normalized-envelope snapshots make upstream replay idempotent.
+-- Domain-specific projections can be introduced later without losing source identity.
+CREATE TABLE app.connector_records (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES app.users(id) ON DELETE RESTRICT,
+    connector_account_id uuid NOT NULL REFERENCES app.user_connector_accounts(id) ON DELETE RESTRICT,
+    resource_type text NOT NULL
+        CHECK (resource_type IN ('courses', 'enrollments', 'assignments', 'announcements', 'schedule')),
+    external_id text NOT NULL CHECK (length(external_id) BETWEEN 1 AND 255),
+    source_revision text CHECK (source_revision IS NULL OR length(source_revision) <= 255),
+    payload jsonb NOT NULL
+        CHECK (jsonb_typeof(payload) = 'object')
+        CHECK (octet_length(payload::text) <= 65536),
+    first_seen_at timestamptz NOT NULL DEFAULT now(),
+    last_seen_at timestamptz NOT NULL DEFAULT now(),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (connector_account_id, resource_type, external_id),
+    FOREIGN KEY (user_id, connector_account_id)
+        REFERENCES app.user_connector_accounts(user_id, id)
+);
+
+CREATE INDEX connector_records_recent_by_user_idx
+    ON app.connector_records(user_id, resource_type, updated_at DESC);
+
 -- User-owned connector records retain the same forced-RLS default-deny rule.
 ALTER TABLE app.user_connector_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.user_connector_accounts FORCE ROW LEVEL SECURITY;
