@@ -25,10 +25,10 @@ impl PgRoleQueryRepository {
 
 #[allow(clippy::manual_async_fn)]
 impl RoleQueryRepository for PgRoleQueryRepository {
-    fn active_roles<'a>(
-        &'a self,
+    fn active_roles(
+        &self,
         user_id: UserId,
-    ) -> impl std::future::Future<Output = Result<Vec<PrivilegedRole>, RoleRepositoryError>> + Send + 'a
+    ) -> impl std::future::Future<Output = Result<Vec<PrivilegedRole>, RoleRepositoryError>> + Send + '_
     {
         async move {
             let mut tx = self.pool.begin().await.map_err(storage_error)?;
