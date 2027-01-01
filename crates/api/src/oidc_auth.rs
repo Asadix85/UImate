@@ -1,0 +1,370 @@
+//! Public institutional OIDC sign-in endpoints.
+
+#![forbid(unsafe_code)]
+
+use std::{env, fmt};
+
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State},
+    http::{HeaderValue, StatusCode, header::SET_COOKIE},
+    response::{IntoResponse, Redirect, Response},
+    routing::get,
+};
+use chrono::{Duration, Utc};
+use serde::Deserialize;
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use uimate_application::sessions::SessionTokenIssuer;
+use uimate_infrastructure::{
+    oidc::InstitutionalOidcProvider,
+    oidc_config::{InstitutionSsoConfig, PgInstitutionSsoConfigRepository},
+    oidc_transactions::PgOidcTransactionRepository,
+    sessions::UuidSessionTokenIssuer,
+};
+use utoipa::{IntoParams, ToSchema};
+use url::Url;
+use uuid::Uuid;
+
+const SESSION_COOKIE_NAME: &str = "__Host-uimate_session";
+const SESSION_LIFETIME_SECONDS: u64 = 30 * 24 * 60 * 60;
+
+/// State for public institutional OIDC sign-in.
+#[derive(Clone)]
+pub struct OidcAuthState {
+    pool: PgPool,
+    callback_url: Option<String>,
+    protocol_key: Option<[u8; 32]>,
+}
+
+impl OidcAuthState {
+    /// Loads callback URL and transaction encryption key from deployment secrets.
+    ///
+    /// OIDC remains disabled when both variables are absent. Supplying only one,
+    /// or supplying invalid values, fails startup rather than silently weakening
+    /// the transaction protection.
+    ///
+    /// # Errors
+    /// Returns an error for partial or malformed OIDC runtime configuration.
+    pub fn from_env(pool: PgPool) -> Result<Self, OidcAuthConfigError> {
+        let callback_url = env::var("UIMATE_OIDC_CALLBACK_URL").ok();
+        let protocol_key = env::var("UIMATE_OIDC_PROTOCOL_KEY_HEX").ok();
+        let (callback_url, protocol_key) = match (callback_url, protocol_key) {
+            (None, None) => (None, None),
+            (Some(callback), Some(key)) => {
+                let callback = normalize_callback_url(&callback).ok_or(OidcAuthConfigError)?;
+                let key = decode_protocol_key(&key).ok_or(OidcAuthConfigError)?;
+                (Some(callback), Some(key))
+            }
+            _ => return Err(OidcAuthConfigError),
+        };
+        Ok(Self {
+            pool,
+            callback_url,
+            protocol_key,
+        })
+    }
+
+    fn repositories(
+        &self,
+    ) -> Result<(PgInstitutionSsoConfigRepository, PgOidcTransactionRepository), OidcAuthConfigError>
+    {
+        let key = self.protocol_key.ok_or(OidcAuthConfigError)?;
+        Ok((
+            PgInstitutionSsoConfigRepository::new(self.pool.clone()),
+            PgOidcTransactionRepository::new(self.pool.clone(), &key)
+                .map_err(|_| OidcAuthConfigError)?,
+        ))
+    }
+}
+
+/// Opaque OIDC runtime configuration error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OidcAuthConfigError;
+
+impl fmt::Display for OidcAuthConfigError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("institutional OIDC runtime configuration is invalid")
+    }
+}
+impl std::error::Error for OidcAuthConfigError {}
+
+/// OAuth callback query parameters.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct OidcCallbackQuery {
+    /// Authorization code returned by the institution.
+    pub code: Option<String>,
+    /// One-time state generated before redirecting to the institution.
+    pub state: Option<String>,
+    /// Provider error code; never echoed to the browser.
+    pub error: Option<String>,
+}
+
+/// Generic OIDC failure response.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct OidcAuthErrorResponse {
+    /// Stable non-sensitive error code.
+    pub error: &'static str,
+}
+
+fn failure(status: StatusCode, code: &'static str) -> Response {
+    let mut response = (status, Json(OidcAuthErrorResponse { error: code })).into_response();
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store"),
+    );
+    response
+}
+
+/// Public OIDC routes. A successful callback issues a session only for an
+/// already-linked, active external identity; this route never auto-provisions.
+pub fn router(state: OidcAuthState) -> Router {
+    Router::new()
+        .route("/{institution_slug}/start", get(start_sign_in))
+        .route("/callback", get(callback))
+        .with_state(state)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/oidc/{institution_slug}/start",
+    params(("institution_slug" = String, Path, description = "Institution slug")),
+    responses(
+        (status = 307, description = "Redirect to the configured institution identity provider"),
+        (status = 404, description = "Institution SSO is not enabled", body = OidcAuthErrorResponse),
+        (status = 503, description = "OIDC sign-in is unavailable", body = OidcAuthErrorResponse)
+    )
+)]
+pub async fn start_sign_in(
+    State(state): State<OidcAuthState>,
+    Path(institution_slug): Path<String>,
+) -> Response {
+    let Some(callback_url) = state.callback_url.as_deref() else {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
+    };
+    let Ok((configs, transactions)) = state.repositories() else {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
+    };
+    let config = match configs.by_institution_slug(&institution_slug).await {
+        Ok(Some(config)) => config,
+        Ok(None) => return failure(StatusCode::NOT_FOUND, "institution_sso_unavailable"),
+        Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable"),
+    };
+    let Ok(provider) = build_provider(&config, callback_url).await else {
+        tracing::error!(sso_config_id = %config.id, "institution OIDC provider configuration rejected");
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
+    };
+    let Ok(start) = provider.start_authorization() else {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
+    };
+    if transactions
+        .create(
+            config.id,
+            None,
+            &start,
+            callback_url,
+            Utc::now() + Duration::minutes(5),
+        )
+        .await
+        .is_err()
+    {
+        tracing::error!(sso_config_id = %config.id, "OIDC transaction creation failed");
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
+    }
+
+    let mut response = Redirect::temporary(start.authorization_url.as_str()).into_response();
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store"),
+    );
+    response
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/oidc/callback",
+    params(OidcCallbackQuery),
+    responses(
+        (status = 204, description = "OIDC identity verified and session cookie issued"),
+        (status = 401, description = "OIDC callback rejected", body = OidcAuthErrorResponse),
+        (status = 403, description = "Verified identity is not linked to a UImate account", body = OidcAuthErrorResponse),
+        (status = 503, description = "OIDC sign-in is unavailable", body = OidcAuthErrorResponse)
+    )
+)]
+pub async fn callback(
+    State(state): State<OidcAuthState>,
+    Query(query): Query<OidcCallbackQuery>,
+) -> Response {
+    let Some(callback_url) = state.callback_url.as_deref() else {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
+    };
+    let Ok((configs, transactions)) = state.repositories() else {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
+    };
+    let Some(state_value) = query.state.as_deref() else {
+        return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected");
+    };
+    if state_value.len() < 16 || state_value.len() > 256 {
+        return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected");
+    }
+
+    let grant = match transactions.consume(state_value, callback_url).await {
+        Ok(Some(grant)) => grant,
+        _ => return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected"),
+    };
+    if query.error.is_some() || grant.user_id.is_some() {
+        return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected");
+    }
+    let Some(code) = query.code.as_deref() else {
+        return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected");
+    };
+    if code.is_empty() || code.len() > 4096 {
+        return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected");
+    }
+
+    let config = match configs.by_id(grant.sso_config_id).await {
+        Ok(Some(config)) => config,
+        _ => return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable"),
+    };
+    let provider = match build_provider(&config, callback_url).await {
+        Ok(provider) => provider,
+        Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable"),
+    };
+    let identity = match provider
+        .complete_authorization(code, grant.pkce_verifier(), grant.nonce())
+        .await
+    {
+        Ok(identity) => identity,
+        Err(_) => return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected"),
+    };
+
+    let provider_key = provider_key_for_issuer(identity.issuer());
+    let token = UuidSessionTokenIssuer.issue();
+    let expires_at = Utc::now() + Duration::days(30);
+    let issued = sqlx::query_as::<_, (Uuid, Uuid)>(
+        "SELECT user_id, session_id FROM app.issue_oidc_session($1, $2, $3, $4)",
+    )
+    .bind(provider_key)
+    .bind(identity.subject())
+    .bind(token.expose())
+    .bind(expires_at)
+    .fetch_optional(&state.pool)
+    .await;
+    match issued {
+        Ok(Some((_user_id, _session_id))) => session_cookie_response(token.expose()),
+        Ok(None) => failure(StatusCode::FORBIDDEN, "account_not_linked"),
+        Err(error) => {
+            tracing::error!(error = %error, "OIDC session issuance failed");
+            failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable")
+        }
+    }
+}
+
+async fn build_provider(
+    config: &InstitutionSsoConfig,
+    callback_url: &str,
+) -> Result<InstitutionalOidcProvider, OidcAuthConfigError> {
+    if config.redirect_uri != callback_url || !config.has_supported_audience() {
+        return Err(OidcAuthConfigError);
+    }
+    let secret = config.resolve_client_secret()?;
+    let allowed_hosts = config.allowed_hosts()?;
+    InstitutionalOidcProvider::discover(
+        &config.issuer_url,
+        &config.client_id,
+        &secret,
+        &config.redirect_uri,
+        &config.authorization_endpoint,
+        &config.token_endpoint,
+        &config.jwks_uri,
+        &allowed_hosts,
+    )
+    .await
+    .map_err(|_| OidcAuthConfigError)
+}
+
+fn decode_protocol_key(value: &str) -> Option<[u8; 32]> {
+    if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let mut key = [0_u8; 32];
+    for (index, pair) in value.as_bytes().chunks_exact(2).enumerate() {
+        let high = (pair[0] as char).to_digit(16)?;
+        let low = (pair[1] as char).to_digit(16)?;
+        key[index] = u8::try_from(high * 16 + low).ok()?;
+    }
+    Some(key)
+}
+
+fn normalize_callback_url(value: &str) -> Option<String> {
+    let parsed = Url::parse(value).ok()?;
+    let local_development = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    if (parsed.scheme() != "https" && !(parsed.scheme() == "http" && local_development))
+        || parsed.host_str().is_none()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.path() != "/api/v1/oidc/callback"
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+    {
+        return None;
+    }
+    Some(parsed.as_str().trim_end_matches('/').to_owned())
+}
+
+fn provider_key_for_issuer(issuer: &str) -> String {
+    let digest = Sha256::digest(issuer.as_bytes());
+    let mut bytes = [0_u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    format!("oidc.{}", Uuid::from_bytes(bytes).simple())
+}
+
+fn session_cookie_response(token: &str) -> Response {
+    let cookie = format!(
+        "{SESSION_COOKIE_NAME}={token}; Path=/; Max-Age={SESSION_LIFETIME_SECONDS}; HttpOnly; Secure; SameSite=Lax"
+    );
+    let Ok(value) = HeaderValue::from_str(&cookie) else {
+        return failure(StatusCode::INTERNAL_SERVER_ERROR, "response_failed");
+    };
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    response.headers_mut().insert(SET_COOKIE, value);
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store"),
+    );
+    response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{decode_protocol_key, normalize_callback_url, provider_key_for_issuer};
+
+    #[test]
+    fn protocol_key_requires_exact_32_byte_hex_encoding() {
+        assert!(decode_protocol_key(&"a5".repeat(32)).is_some());
+        assert!(decode_protocol_key("not-a-key").is_none());
+        assert!(decode_protocol_key(&"a5".repeat(31)).is_none());
+    }
+
+    #[test]
+    fn callback_url_is_exact_https_endpoint_except_local_development() {
+        assert_eq!(
+            normalize_callback_url("https://api.uimate.example/api/v1/oidc/callback").as_deref(),
+            Some("https://api.uimate.example/api/v1/oidc/callback")
+        );
+        assert!(normalize_callback_url("http://api.uimate.example/api/v1/oidc/callback").is_none());
+        assert!(normalize_callback_url("https://api.uimate.example/other").is_none());
+        assert!(normalize_callback_url("http://localhost:3000/api/v1/oidc/callback").is_some());
+    }
+
+    #[test]
+    fn issuer_provider_key_is_stable_and_contains_no_issuer_text() {
+        let first = provider_key_for_issuer("https://sso.example.edu");
+        let second = provider_key_for_issuer("https://sso.example.edu");
+        assert_eq!(first, second);
+        assert!(first.starts_with("oidc."));
+        assert!(!first.contains("example.edu"));
+    }
+}
