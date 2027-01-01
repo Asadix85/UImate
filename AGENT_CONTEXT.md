@@ -445,7 +445,8 @@ Draft PR [#14](https://github.com/Asadix85/UImate/pull/14) contains this slice a
 - [x] Final CI [53190763475](https://github.com/Asadix85/UImate/actions/runs/53190763475) passed on head `489b30e88d81e862117e73080ef3f2859bb051ea`: formatting, Clippy with warnings denied, all workspace tests, PostgreSQL migration/session integration suite, frontend typecheck/build and pnpm audit.
 - [x] Final Security [53190763447](https://github.com/Asadix85/UImate/actions/runs/53190763447) passed Gitleaks and cargo-audit.
 - [ ] Add PostgreSQL tests for auth middleware, session rotation, logout and RLS behavior.
-- [ ] Wire durable session lifecycle events to the security outbox before production use.
+- [x] Session creation, rotation, logout and revoke-all append sanitized lifecycle events to the security outbox in the same transaction as session mutations; failed event writes roll back the mutation.
+- [x] Runtime role provisioning grants INSERT-only access to the security outbox; integration tests verify event counts and absence of raw session tokens in metadata.
 - [ ] Connect a verified Passkey/OIDC authentication result to initial session issuance; there is intentionally no route that creates a session from unverified input.
 - [ ] Institution SSO config/secret-manager loading, account provisioning policy, recovery and idle-session expiry remain unresolved.
 - This slice does not enable a production login flow, create users, merge identities, or authorize deployment. No merge/deploy/beta is authorized.
