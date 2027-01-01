@@ -362,3 +362,15 @@ Implementation branch: `phase-2.2/account-linking-and-security`
 - UX journeys and design system: `docs/ux/`
 
 If this file conflicts with an accepted ADR, the ADR controls the specific decision and this file must be updated in the same change.
+
+
+### Phase 6 — experience foundations kicked off (2027-01-01)
+
+- [x] Created dedicated branch `phase-6/experience-foundations`, based on the current Phase 4/5 implementation branch.
+- [x] Added `docs/PHASE_6_KICKOFF.md` with scope, dependency gates, workstreams, recommended order and exit criteria.
+- [x] Added `docs/ux/PHASE_6_EXPERIENCE_BLUEPRINT.md` covering information architecture, desktop/mobile/Telegram behavior, design-system principles, reusable component inventory, data rules, accessibility checks and browser journeys.
+- [ ] Existing frontend tree and dependencies have not yet been audited in this phase; no duplicate frontend scaffold should be created.
+- [ ] No application UI code, authenticated routes, Telegram SDK integration or notification delivery was implemented in this kickoff slice.
+- [ ] Phase 3 auth/session/provider verification, Phase 4 authorized connector/worker execution and Phase 5 authenticated academic APIs remain dependencies. Phase 6 must not bypass these gates.
+- [ ] RTL/LTR browser tests, real Telegram-client tests, manual accessibility review and production journeys remain outstanding.
+- This kickoff is documentation and sequencing only; it does not claim Phase 5 or Phase 6 completion and does not authorize production deployment.
