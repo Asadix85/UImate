@@ -118,7 +118,7 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
     ] {
         sqlx::query(
             "INSERT INTO app.user_sessions (user_id, token_hash, created_at, expires_at, revoked_at) \
-             VALUES ($1, sha256(convert_to($2, 'UTF8')), $3, $4, CASE WHEN $5 THEN now() ELSE NULL END)",
+             VALUES ($1, sha256(convert_to($2, 'UTF8')), $3, $4, CASE WHEN $5 THEN $3 ELSE NULL END)",
         )
         .bind(user_id)
         .bind(token)
