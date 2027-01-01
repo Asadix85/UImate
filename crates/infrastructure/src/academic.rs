@@ -51,7 +51,9 @@ pub struct PgAcademicRepository {
 impl PgAcademicRepository {
     /// Creates the repository with the ordinary non-BYPASSRLS runtime pool.
     #[must_use]
-    pub const fn new(pool: PgPool) -> Self { Self { pool } }
+    pub const fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
 
     /// Lists courses visible to one authenticated user.
     ///
@@ -95,7 +97,15 @@ impl PgAcademicRepository {
         .bind(draft.priority().as_i16())
         .fetch_one(&mut *tx)
         .await?;
-        append_change(&mut tx, user_id, "manual_task", id, "created", Some(draft.title())).await?;
+        append_change(
+            &mut tx,
+            user_id,
+            "manual_task",
+            id,
+            "created",
+            Some(draft.title()),
+        )
+        .await?;
         tx.commit().await?;
         Ok(id)
     }
@@ -153,7 +163,15 @@ impl PgAcademicRepository {
         .bind(draft.location())
         .fetch_one(&mut *tx)
         .await?;
-        append_change(&mut tx, user_id, "event", id, "created", Some(draft.title())).await?;
+        append_change(
+            &mut tx,
+            user_id,
+            "event",
+            id,
+            "created",
+            Some(draft.title()),
+        )
+        .await?;
         tx.commit().await?;
         Ok(id)
     }

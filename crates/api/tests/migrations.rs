@@ -8,11 +8,11 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use uimate_application::{
+    academic::{AcademicEventDraft, AcademicEventType, ManualTaskDraft, TaskPriority},
     account_links::{
         AccountLinkService, CompleteLinkOutcome, LinkChallengePolicy, ProviderProofVerifier,
         ProviderVerificationError, UnlinkOutcome, VerifiedProviderSubject,
     },
-    academic::{AcademicEventDraft, AcademicEventType, ManualTaskDraft, TaskPriority},
     audit::{AuditEvent, AuditOutcome, AuditWriter},
     connectors::{ConnectorRecord, SyncCursor, SyncResource},
     roles::{PrivilegedRole, RoleChangeOutcome, RoleManagementService, RoleQueryService},
@@ -20,9 +20,9 @@ use uimate_application::{
 };
 use uimate_domain::{ProviderKey, UserId};
 use uimate_infrastructure::{
+    academic::PgAcademicRepository,
     account_links::{PgAccountLinkRepository, SystemAccountLinkClock, UuidLinkChallengeIssuer},
     audit::PgAuditWriter,
-    academic::PgAcademicRepository,
     jobs::{PgDurableJobQueue, PgDurableJobScheduler},
     outbox::PgSecurityEventOutbox,
     roles::{PgRoleAssignmentRepository, PgRoleQueryRepository},
@@ -1386,7 +1386,11 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
     assert!(feed.iter().any(|item| item.item_type == "manual_task"));
     assert!(feed.iter().any(|item| item.item_type == "event"));
     assert_eq!(
-        academic.list_courses(user_a).await.expect("list own courses").len(),
+        academic
+            .list_courses(user_a)
+            .await
+            .expect("list own courses")
+            .len(),
         1
     );
 

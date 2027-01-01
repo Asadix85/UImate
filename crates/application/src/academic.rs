@@ -12,10 +12,14 @@ pub struct CourseId(Uuid);
 impl CourseId {
     /// Wraps a persisted course UUID.
     #[must_use]
-    pub const fn from_uuid(value: Uuid) -> Self { Self(value) }
+    pub const fn from_uuid(value: Uuid) -> Self {
+        Self(value)
+    }
     /// Returns the underlying UUID.
     #[must_use]
-    pub const fn as_uuid(self) -> Uuid { self.0 }
+    pub const fn as_uuid(self) -> Uuid {
+        self.0
+    }
 }
 
 /// Stable internal identifier for a manual task.
@@ -25,10 +29,14 @@ pub struct ManualTaskId(Uuid);
 impl ManualTaskId {
     /// Wraps a persisted task UUID.
     #[must_use]
-    pub const fn from_uuid(value: Uuid) -> Self { Self(value) }
+    pub const fn from_uuid(value: Uuid) -> Self {
+        Self(value)
+    }
     /// Returns the underlying UUID.
     #[must_use]
-    pub const fn as_uuid(self) -> Uuid { self.0 }
+    pub const fn as_uuid(self) -> Uuid {
+        self.0
+    }
 }
 
 /// Priority of a manually created task.
@@ -46,7 +54,11 @@ impl TaskPriority {
     /// Stable database representation.
     #[must_use]
     pub const fn as_i16(self) -> i16 {
-        match self { Self::Low => 1, Self::Normal => 2, Self::High => 3 }
+        match self {
+            Self::Low => 1,
+            Self::Normal => 2,
+            Self::High => 3,
+        }
     }
 }
 
@@ -79,27 +91,46 @@ impl ManualTaskDraft {
         let description = description
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty());
-        if description.as_ref().is_some_and(|value| value.chars().count() > 12_000) {
+        if description
+            .as_ref()
+            .is_some_and(|value| value.chars().count() > 12_000)
+        {
             return Err(AcademicInputError::DescriptionTooLong);
         }
-        Ok(Self { title, description, course_id, due_at, priority })
+        Ok(Self {
+            title,
+            description,
+            course_id,
+            due_at,
+            priority,
+        })
     }
 
     /// Task title.
     #[must_use]
-    pub fn title(&self) -> &str { &self.title }
+    pub fn title(&self) -> &str {
+        &self.title
+    }
     /// Optional description.
     #[must_use]
-    pub fn description(&self) -> Option<&str> { self.description.as_deref() }
+    pub fn description(&self) -> Option<&str> {
+        self.description.as_deref()
+    }
     /// Optional linked course.
     #[must_use]
-    pub const fn course_id(&self) -> Option<CourseId> { self.course_id }
+    pub const fn course_id(&self) -> Option<CourseId> {
+        self.course_id
+    }
     /// Optional due date/time.
     #[must_use]
-    pub const fn due_at(&self) -> Option<DateTime<Utc>> { self.due_at }
+    pub const fn due_at(&self) -> Option<DateTime<Utc>> {
+        self.due_at
+    }
     /// Task priority.
     #[must_use]
-    pub const fn priority(&self) -> TaskPriority { self.priority }
+    pub const fn priority(&self) -> TaskPriority {
+        self.priority
+    }
 }
 
 /// Calendar event categories supported by the academic core.
@@ -168,33 +199,58 @@ impl AcademicEventDraft {
         }
         let description = clean_optional(description, 12_000)?;
         let location = clean_optional(location, 240)?;
-        Ok(Self { title, description, course_id, event_type, starts_at, ends_at, all_day, location })
+        Ok(Self {
+            title,
+            description,
+            course_id,
+            event_type,
+            starts_at,
+            ends_at,
+            all_day,
+            location,
+        })
     }
 
     /// Event title.
     #[must_use]
-    pub fn title(&self) -> &str { &self.title }
+    pub fn title(&self) -> &str {
+        &self.title
+    }
     /// Optional description.
     #[must_use]
-    pub fn description(&self) -> Option<&str> { self.description.as_deref() }
+    pub fn description(&self) -> Option<&str> {
+        self.description.as_deref()
+    }
     /// Optional linked course.
     #[must_use]
-    pub const fn course_id(&self) -> Option<CourseId> { self.course_id }
+    pub const fn course_id(&self) -> Option<CourseId> {
+        self.course_id
+    }
     /// Event category.
     #[must_use]
-    pub const fn event_type(&self) -> AcademicEventType { self.event_type }
+    pub const fn event_type(&self) -> AcademicEventType {
+        self.event_type
+    }
     /// Start instant.
     #[must_use]
-    pub const fn starts_at(&self) -> DateTime<Utc> { self.starts_at }
+    pub const fn starts_at(&self) -> DateTime<Utc> {
+        self.starts_at
+    }
     /// Optional end instant.
     #[must_use]
-    pub const fn ends_at(&self) -> Option<DateTime<Utc>> { self.ends_at }
+    pub const fn ends_at(&self) -> Option<DateTime<Utc>> {
+        self.ends_at
+    }
     /// Whether the event is all-day.
     #[must_use]
-    pub const fn all_day(&self) -> bool { self.all_day }
+    pub const fn all_day(&self) -> bool {
+        self.all_day
+    }
     /// Optional location.
     #[must_use]
-    pub fn location(&self) -> Option<&str> { self.location.as_deref() }
+    pub fn location(&self) -> Option<&str> {
+        self.location.as_deref()
+    }
 }
 
 /// Validation failures for academic user input.
@@ -220,9 +276,17 @@ impl std::fmt::Display for AcademicInputError {
 
 impl std::error::Error for AcademicInputError {}
 
-fn clean_optional(value: Option<String>, maximum: usize) -> Result<Option<String>, AcademicInputError> {
-    let value = value.map(|item| item.trim().to_owned()).filter(|item| !item.is_empty());
-    if value.as_ref().is_some_and(|item| item.chars().count() > maximum) {
+fn clean_optional(
+    value: Option<String>,
+    maximum: usize,
+) -> Result<Option<String>, AcademicInputError> {
+    let value = value
+        .map(|item| item.trim().to_owned())
+        .filter(|item| !item.is_empty());
+    if value
+        .as_ref()
+        .is_some_and(|item| item.chars().count() > maximum)
+    {
         return Err(AcademicInputError::DescriptionTooLong);
     }
     Ok(value)
@@ -230,27 +294,61 @@ fn clean_optional(value: Option<String>, maximum: usize) -> Result<Option<String
 
 #[cfg(test)]
 mod tests {
+    use super::{
+        AcademicEventDraft, AcademicEventType, AcademicInputError, CourseId, ManualTaskDraft,
+        TaskPriority,
+    };
     use chrono::{Duration, Utc};
-    use super::{AcademicEventDraft, AcademicEventType, AcademicInputError, CourseId, ManualTaskDraft, TaskPriority};
 
     #[test]
     fn manual_task_input_is_trimmed_and_validated() {
-        let task = ManualTaskDraft::new("  Review lecture  ", Some("  chapter 2 ".into()), None, None, TaskPriority::High)
-            .expect("valid task");
+        let task = ManualTaskDraft::new(
+            "  Review lecture  ",
+            Some("  chapter 2 ".into()),
+            None,
+            None,
+            TaskPriority::High,
+        )
+        .expect("valid task");
         assert_eq!(task.title(), "Review lecture");
         assert_eq!(task.description(), Some("chapter 2"));
         assert_eq!(task.priority().as_i16(), 3);
-        assert_eq!(ManualTaskDraft::new("   ", None, None, None, TaskPriority::Normal).unwrap_err(), AcademicInputError::InvalidTitle);
+        assert_eq!(
+            ManualTaskDraft::new("   ", None, None, None, TaskPriority::Normal).unwrap_err(),
+            AcademicInputError::InvalidTitle
+        );
     }
 
     #[test]
     fn calendar_event_rejects_end_before_start_and_keeps_course_link() {
         let start = Utc::now();
         let course = CourseId::from_uuid(uuid::Uuid::new_v4());
-        let event = AcademicEventDraft::new("Exam", None, Some(course), AcademicEventType::Exam, start, Some(start + Duration::hours(2)), false, None)
-            .expect("valid event");
+        let event = AcademicEventDraft::new(
+            "Exam",
+            None,
+            Some(course),
+            AcademicEventType::Exam,
+            start,
+            Some(start + Duration::hours(2)),
+            false,
+            None,
+        )
+        .expect("valid event");
         assert_eq!(event.course_id(), Some(course));
         assert_eq!(event.event_type().as_str(), "exam");
-        assert_eq!(AcademicEventDraft::new("Exam", None, None, AcademicEventType::Exam, start, Some(start - Duration::seconds(1)), false, None).unwrap_err(), AcademicInputError::InvalidEventRange);
+        assert_eq!(
+            AcademicEventDraft::new(
+                "Exam",
+                None,
+                None,
+                AcademicEventType::Exam,
+                start,
+                Some(start - Duration::seconds(1)),
+                false,
+                None
+            )
+            .unwrap_err(),
+            AcademicInputError::InvalidEventRange
+        );
     }
 }
