@@ -160,9 +160,9 @@ impl ProviderKey {
         let valid_start = bytes
             .first()
             .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit());
-        let valid_body = bytes
-            .iter()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"._-".contains(byte));
+        let valid_body = bytes.iter().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"._-".contains(byte)
+        });
 
         if !(2..=64).contains(&bytes.len()) || !valid_start || !valid_body {
             return Err(InvalidProviderKey);
@@ -184,7 +184,8 @@ pub struct InvalidProviderKey;
 
 impl std::fmt::Display for InvalidProviderKey {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("provider key must be 2–64 lowercase ASCII letters, digits, '.', '_' or '-'")
+        formatter
+            .write_str("provider key must be 2–64 lowercase ASCII letters, digits, '.', '_' or '-'")
     }
 }
 
@@ -206,7 +207,12 @@ mod tests {
 
     #[test]
     fn provider_keys_follow_database_constraints() {
-        assert_eq!(ProviderKey::parse("telegram").expect("valid provider key").as_str(), "telegram");
+        assert_eq!(
+            ProviderKey::parse("telegram")
+                .expect("valid provider key")
+                .as_str(),
+            "telegram"
+        );
         assert!(ProviderKey::parse("Google").is_err());
         assert!(ProviderKey::parse("x").is_err());
         assert!(ProviderKey::parse("telegram/unsafe").is_err());
