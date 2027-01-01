@@ -109,7 +109,8 @@ impl PgSecurityEventOutbox {
                     // Persist only a stable error code; never store database error
                     // strings that could contain SQL or user-provided values.
                     let attempts: i32 = row.try_get("attempts")?;
-                    let dead_letter = attempts >= 12;
+                    let max_attempts: i32 = row.try_get("max_attempts")?;
+                    let dead_letter = attempts >= max_attempts;
                     sqlx::query(
                         "UPDATE app.security_event_outbox SET \
                          dead_lettered_at = CASE WHEN $3 THEN now() ELSE NULL END, \
@@ -124,7 +125,8 @@ impl PgSecurityEventOutbox {
                     .bind(dead_letter)
                     .execute(&self.outbox_pool)
                     .await?;
-                    let _ = error;\n                    error!(event_id = %id, "security audit outbox delivery failed");
+                    let _ = error;
+                    error!(event_id = %id, "security audit outbox delivery failed");
                     summary.failed += 1;
                 }
             }
