@@ -349,6 +349,70 @@ fn session_cookie_response(token: &str) -> Response {
 mod tests {
     use super::{decode_protocol_key, normalize_callback_url, provider_key_for_issuer};
 
+    #[tokio::test]
+    async fn disabled_oidc_start_fails_closed_without_database_access() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://uimate:unused@127.0.0.1/uimate")
+            .expect("valid lazy pool URL");
+        let state = super::OidcAuthState {
+            pool,
+            callback_url: None,
+            protocol_key: None,
+        };
+        let response = super::start_sign_in(
+            axum::extract::State(state),
+            axum::extract::Path("university".to_owned()),
+        )
+        .await;
+        assert_eq!(response.status(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            response
+                .headers()
+                .get(axum::http::header::CACHE_CONTROL)
+                .and_then(|value| value.to_str().ok()),
+            Some("no-store")
+        );
+    }
+
+    #[tokio::test]
+    async fn disabled_oidc_callback_fails_closed_without_database_access() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://uimate:unused@127.0.0.1/uimate")
+            .expect("valid lazy pool URL");
+        let state = super::OidcAuthState {
+            pool,
+            callback_url: None,
+            protocol_key: None,
+        };
+        let response = super::callback(
+            axum::extract::State(state),
+            axum::extract::Query(super::OidcCallbackQuery {
+                code: None,
+                state: None,
+                error: None,
+            }),
+        )
+        .await;
+        assert_eq!(response.status(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[test]
+    fn oidc_session_cookie_is_secure_host_only_and_not_script_accessible() {
+        let response = super::session_cookie_response("0123456789abcdef");
+        let cookie = response
+            .headers()
+            .get(axum::http::header::SET_COOKIE)
+            .expect("OIDC session cookie")
+            .to_str()
+            .expect("valid cookie header");
+        assert!(cookie.starts_with("__Host-uimate_session=0123456789abcdef;"));
+        assert!(cookie.contains("Path=/"));
+        assert!(cookie.contains("HttpOnly"));
+        assert!(cookie.contains("Secure"));
+        assert!(cookie.contains("SameSite=Lax"));
+        assert!(!cookie.contains("Domain="));
+    }
+
     #[test]
     fn protocol_key_requires_exact_32_byte_hex_encoding() {
         assert!(decode_protocol_key(&"a5".repeat(32)).is_some());
