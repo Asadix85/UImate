@@ -106,10 +106,10 @@ impl PgDurableJobScheduler {
         max_attempts: i32,
     ) -> Result<Uuid, sqlx::Error> {
         let row = sqlx::query(
-            "INSERT INTO app.durable_jobs \\
-             (queue_name, job_type, payload, dedupe_key, run_at, max_attempts) \\
-             VALUES ($1, $2, $3, $4, $5, $6) \\
-             ON CONFLICT (dedupe_key) DO UPDATE SET dedupe_key = EXCLUDED.dedupe_key \\
+            "INSERT INTO app.durable_jobs \
+             (queue_name, job_type, payload, dedupe_key, run_at, max_attempts) \
+             VALUES ($1, $2, $3, $4, $5, $6) \
+             ON CONFLICT (dedupe_key) DO UPDATE SET dedupe_key = EXCLUDED.dedupe_key \
              RETURNING id",
         )
         .bind(queue_name)
