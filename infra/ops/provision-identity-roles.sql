@@ -1,0 +1,53 @@
+-- Run with psql as the database owner/administrator.
+-- Supply strong, unique secrets through psql variables; never commit them:
+-- psql "$DATABASE_URL" -v runtime_password="$UIMATE_RUNTIME_PASSWORD" \
+--   -v audit_writer_password="$UIMATE_AUDIT_WRITER_PASSWORD" \
+--   -v security_operator_password="$UIMATE_SECURITY_OPERATOR_PASSWORD" \
+--   -f infra/ops/provision-identity-roles.sql
+\set ON_ERROR_STOP on
+
+SELECT format(
+    'CREATE ROLE uimate_runtime LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION',
+    :'runtime_password'
+)
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_runtime')
+\gexec
+
+SELECT format(
+    'CREATE ROLE uimate_audit_writer LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION',
+    :'audit_writer_password'
+)
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_audit_writer')
+\gexec
+
+-- BYPASSRLS is intentionally isolated to this narrowly granted security pool.
+-- Never grant this role to the ordinary runtime role or an end-user.
+SELECT format(
+    'CREATE ROLE uimate_security_operator LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION BYPASSRLS',
+    :'security_operator_password'
+)
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_security_operator')
+\gexec
+
+GRANT USAGE ON SCHEMA app TO uimate_runtime, uimate_audit_writer, uimate_security_operator;
+GRANT EXECUTE ON FUNCTION app.current_user_id() TO uimate_runtime;
+
+-- Ordinary tenant-scoped runtime: no audit writes, role mutation, DDL or RLS bypass.
+GRANT SELECT ON app.users, app.user_sessions, app.external_identities,
+    app.account_link_challenges, app.role_assignments TO uimate_runtime;
+GRANT SELECT, INSERT ON app.user_profiles TO uimate_runtime;
+GRANT UPDATE (display_name, locale, timezone) ON app.user_profiles TO uimate_runtime;
+GRANT INSERT, DELETE ON app.external_identities TO uimate_runtime;
+GRANT INSERT ON app.account_link_challenges TO uimate_runtime;
+GRANT UPDATE (consumed_at) ON app.account_link_challenges TO uimate_runtime;
+GRANT INSERT ON app.user_sessions TO uimate_runtime;
+GRANT UPDATE (revoked_at, last_seen_at) ON app.user_sessions TO uimate_runtime;
+
+-- Audit writer: append only; no SELECT, UPDATE, DELETE, or RLS bypass.
+GRANT INSERT ON app.audit_events TO uimate_audit_writer;
+
+-- Security operator: narrowly scoped cross-tenant role administration and audit.
+GRANT SELECT ON app.users, app.role_assignments TO uimate_security_operator;
+GRANT INSERT ON app.role_assignments TO uimate_security_operator;
+GRANT UPDATE (revoked_at) ON app.role_assignments TO uimate_security_operator;
+GRANT INSERT ON app.audit_events TO uimate_security_operator;
