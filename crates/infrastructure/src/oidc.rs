@@ -180,6 +180,17 @@ type AuthorizationCompleter = dyn Fn(
     + Send
     + Sync;
 
+/// Exact server-managed endpoints expected from OIDC discovery metadata.
+#[derive(Debug, Clone, Copy)]
+pub struct OidcExpectedEndpoints<'a> {
+    /// Exact HTTPS authorization endpoint URL.
+    pub authorization_endpoint: &'a str,
+    /// Exact HTTPS token endpoint URL.
+    pub token_endpoint: &'a str,
+    /// Exact HTTPS JSON Web Key Set endpoint URL.
+    pub jwks_uri: &'a str,
+}
+
 /// Server-configured institutional identity provider with validated endpoints.
 pub struct InstitutionalOidcProvider {
     start: Box<AuthorizationStarter>,
@@ -201,9 +212,7 @@ impl InstitutionalOidcProvider {
         client_id: &str,
         client_secret: &str,
         redirect_uri: &str,
-        expected_authorization_endpoint: &str,
-        expected_token_endpoint: &str,
-        expected_jwks_uri: &str,
+        expected_endpoints: &OidcExpectedEndpoints<'_>,
         allowed_hosts: &[String],
     ) -> Result<Self, OidcProviderError> {
         let allowed_hosts: HashSet<String> = allowed_hosts
@@ -238,12 +247,12 @@ impl InstitutionalOidcProvider {
             .map_err(|_| OidcProviderError::DiscoveryFailed)?;
 
         if metadata.issuer().url().as_str() != issuer_url.url().as_str()
-            || metadata.authorization_endpoint().url().as_str() != expected_authorization_endpoint
+            || metadata.authorization_endpoint().url().as_str() != expected_endpoints.authorization_endpoint
             || !metadata.token_endpoint().is_some_and(|endpoint| {
-                endpoint.url().as_str() == expected_token_endpoint
+                endpoint.url().as_str() == expected_endpoints.token_endpoint
                     && is_trusted_https_url(endpoint.url(), &allowed_hosts)
             })
-            || metadata.jwks_uri().url().as_str() != expected_jwks_uri
+            || metadata.jwks_uri().url().as_str() != expected_endpoints.jwks_uri
             || !is_trusted_https_url(metadata.authorization_endpoint().url(), &allowed_hosts)
             || !is_trusted_https_url(metadata.jwks_uri().url(), &allowed_hosts)
         {
