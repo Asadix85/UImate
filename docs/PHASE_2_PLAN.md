@@ -66,8 +66,8 @@ Draft PR: [#5](https://github.com/Asadix85/UImate/pull/5)
 - Audit metadata must be a JSON object, is size-limited, rejects common sensitive key names recursively, and is redacted from Debug output.
 - The audit-writer login is INSERT-only. The security-operator login has BYPASSRLS but narrow table/column grants and is never used by ordinary request repositories.
 - Role mutations recheck an active admin actor, reject self-modification, require an active target, audit in the same transaction and serialize administrator mutations.
-- CI [53164808387](https://github.com/Asadix85/UImate/actions/runs/53164808387) and Security [53164808381](https://github.com/Asadix85/UImate/actions/runs/53164808381) passed after the role-query slice.
-- Latest focused verification after additional authorization tests: CI [53164808387](https://github.com/Asadix85/UImate/actions/runs/53164808387) and Security [53164808381](https://github.com/Asadix85/UImate/actions/runs/53164808381). Re-run checks for the latest branch head before merge.
+- CI [53164973006](https://github.com/Asadix85/UImate/actions/runs/53164973006) and Security [53164973011](https://github.com/Asadix85/UImate/actions/runs/53164973011) passed after the role-query slice.
+- Latest focused verification after additional authorization tests: CI [53164973006](https://github.com/Asadix85/UImate/actions/runs/53164973006) and Security [53164973011](https://github.com/Asadix85/UImate/actions/runs/53164973011). Re-run checks for the latest branch head before merge.
 
 ## Decisions still required before production authentication
 
