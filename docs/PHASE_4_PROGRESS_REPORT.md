@@ -1,0 +1,41 @@
+# Phase 4 progress report — Connector and sync foundations
+
+Date: 2027-01-01  
+Implementation branch: `phase-3.1/durable-security-events`  
+Stacked PR: [#7](https://github.com/Asadix85/UImate/pull/7)
+
+## Implemented
+
+- Durable PostgreSQL job queue schema with unique idempotency keys, bounded JSON payloads, attempt limits, run scheduling, lease tokens, lease expiry, completion and dead-letter states.
+- Separate job scheduler adapter for idempotent enqueue and worker adapter for SKIP LOCKED claim, complete and retry.
+- Expired worker leases can be reclaimed; stale lease tokens cannot complete or retry a job after ownership changes.
+- Institution and server-managed connector configuration tables.
+- User-owned connector accounts, sync runs, per-resource checkpoints and connector record snapshots.
+- Forced RLS and composite ownership foreign keys across connector accounts, sync runs, checkpoints and records.
+- Provider-neutral connector contract for courses, enrollments, assignments, announcements and schedules.
+- Opaque bounded cursors, normalized record envelopes, payload size limits and redacted Debug output.
+- PostgreSQL sync repository creates/starts runs and commits record upserts, checkpoint advancement and counters atomically.
+- Per-account/resource advisory transaction lock serializes concurrent page commits.
+- Stable upstream identity uniqueness makes replayed records idempotent.
+- Integration test covers first import, replay as unchanged, checkpoint completion, successful run state and cross-user read/write denial.
+- Integration test covers job deduplication, claim ownership, completion and dead-lettering.
+
+## First institution target
+
+University of Isfahan is the initial target. Public university communications identify the LMS entry point as https://lms.ui.ac.ir. The underlying product, API availability, supported authentication and integration terms have not been verified. Do not assume Moodle or build a scraper around undocumented/private endpoints.
+
+The public LMS page could not be inspected through the available web retrieval path. No login or credential was attempted.
+
+## Not yet implemented
+
+- Concrete University of Isfahan LMS adapter.
+- Official/authorized API or vendor integration discovery and fixtures.
+- Worker handler registry and actual connector job processor.
+- Connector credential/session storage backed by a managed secret store.
+- Live sync execution and end-to-end browser journeys.
+- Academic domain projections beyond the generic connector-record envelope.
+- Production worker deployment, monitoring and dead-letter operations runbook.
+
+## Safety boundary
+
+No real university credentials, student identifiers, production LMS payloads or production database were used. Phase 4 is not complete; this branch contains the durable synchronization foundation and testable contracts only.
