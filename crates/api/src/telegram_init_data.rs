@@ -46,11 +46,17 @@ impl TelegramInitDataPolicy {
     ///
     /// # Errors
     /// Returns an error when max_age is zero or future skew exceeds one minute.
-    pub fn new(max_age: Duration, max_future_skew: Duration) -> Result<Self, TelegramInitDataError> {
+    pub fn new(
+        max_age: Duration,
+        max_future_skew: Duration,
+    ) -> Result<Self, TelegramInitDataError> {
         if max_age.is_zero() || max_future_skew > Duration::from_secs(60) {
             return Err(TelegramInitDataError::InvalidPolicy);
         }
-        Ok(Self { max_age, max_future_skew })
+        Ok(Self {
+            max_age,
+            max_future_skew,
+        })
     }
 }
 
@@ -105,7 +111,11 @@ impl TelegramInitDataVerifier {
 
         let mut fields = BTreeMap::<String, String>::new();
         for (key, value) in form_urlencoded::parse(raw_init_data.as_bytes()) {
-            if key.is_empty() || fields.insert(key.into_owned(), value.into_owned()).is_some() {
+            if key.is_empty()
+                || fields
+                    .insert(key.into_owned(), value.into_owned())
+                    .is_some()
+            {
                 return Err(TelegramInitDataError::InvalidPayload);
             }
         }
@@ -113,8 +123,8 @@ impl TelegramInitDataVerifier {
         let supplied_hash = fields
             .remove("hash")
             .ok_or(TelegramInitDataError::InvalidPayload)?;
-        let expected_hash = decode_hex_digest(&supplied_hash)
-            .ok_or(TelegramInitDataError::InvalidPayload)?;
+        let expected_hash =
+            decode_hex_digest(&supplied_hash).ok_or(TelegramInitDataError::InvalidPayload)?;
 
         let data_check_string = fields
             .iter()
@@ -156,8 +166,8 @@ impl TelegramInitDataVerifier {
         let user_json = fields
             .get("user")
             .ok_or(TelegramInitDataError::InvalidPayload)?;
-        let user: TelegramUser = serde_json::from_str(user_json)
-            .map_err(|_| TelegramInitDataError::InvalidPayload)?;
+        let user: TelegramUser =
+            serde_json::from_str(user_json).map_err(|_| TelegramInitDataError::InvalidPayload)?;
         if user.id == 0 {
             return Err(TelegramInitDataError::InvalidPayload);
         }
@@ -261,7 +271,10 @@ mod tests {
         let mut signature_mac = Hmac::<Sha256>::new_from_slice(&secret).unwrap();
         signature_mac.update(check.as_bytes());
         let hash = signature_mac.finalize().into_bytes();
-        fields.insert("hash", hash.iter().map(|byte| format!("{byte:02x}")).collect());
+        fields.insert(
+            "hash",
+            hash.iter().map(|byte| format!("{byte:02x}")).collect(),
+        );
         form_urlencoded::Serializer::new(String::new())
             .extend_pairs(fields)
             .finish()
@@ -279,7 +292,8 @@ mod tests {
     #[test]
     fn rejects_tampered_payload() {
         let now = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
-        let payload = signed_payload(1_800_000_000).replace("query_id=AAEAAAE", "query_id=attacker");
+        let payload =
+            signed_payload(1_800_000_000).replace("query_id=AAEAAAE", "query_id=attacker");
         assert_eq!(
             verifier().verify(&payload, now),
             Err(TelegramInitDataError::InvalidSignature)
