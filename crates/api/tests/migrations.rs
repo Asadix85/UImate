@@ -685,6 +685,10 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
     .execute(&pool)
     .await
     .expect("grant account-link inserts");
+    sqlx::query("GRANT INSERT ON app.security_event_outbox TO uimate_link_test")
+        .execute(&pool)
+        .await
+        .expect("grant append-only security outbox inserts");
     sqlx::query("GRANT UPDATE (consumed_at) ON app.account_link_challenges TO uimate_link_test")
         .execute(&pool)
         .await
@@ -900,6 +904,33 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
             .await
             .expect("protect final identity"),
         UnlinkOutcome::LastExternalIdentity,
+    );
+
+    let user_a_link_events: (i64, i64, i64) = sqlx::query_as(
+        "SELECT
+            COUNT(*) FILTER (WHERE event_type = 'account_link.identity_linked'),
+            COUNT(*) FILTER (WHERE event_type = 'account_link.identity_unlinked'),
+            COUNT(*) FILTER (WHERE event_type = 'account_link.unlink_rejected')
+         FROM app.security_event_outbox WHERE actor_user_id = $1",
+    )
+    .bind(user_a.as_uuid())
+    .fetch_one(&pool)
+    .await
+    .expect("read account-link lifecycle events");
+    assert_eq!(user_a_link_events, (2, 1, 1));
+
+    let provider_subject_leaks: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM app.security_event_outbox
+         WHERE actor_user_id = $1 AND metadata::text LIKE '%' || $2 || '%'",
+    )
+    .bind(user_a.as_uuid())
+    .bind(&proof)
+    .fetch_one(&pool)
+    .await
+    .expect("verify provider subjects are absent from outbox metadata");
+    assert_eq!(
+        provider_subject_leaks, 0,
+        "provider subject assertions must not enter audit metadata"
     );
 
     let expired_challenge = link_service
