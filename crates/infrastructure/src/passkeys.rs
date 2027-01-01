@@ -87,8 +87,6 @@ impl std::fmt::Debug for PasskeyCeremonyStart {
 pub struct PasskeyCredentialRecord {
     /// Credential identifier bytes.
     pub credential_id: Vec<u8>,
-    /// COSE public key encoded as CBOR.
-    pub public_key_cose: Vec<u8>,
     /// Current authenticator counter.
     pub sign_count: i64,
     /// Transport hints reported by the authenticator.
@@ -280,12 +278,8 @@ impl PasskeyProvider {
             .and_then(Value::as_bool)
             .ok_or(PasskeyProviderError::Serialization)?;
 
-        let public_key_cose = serde_cbor_2::to_vec(credential.get_public_key())
-            .map_err(|_| PasskeyProviderError::Serialization)?;
-
         Ok(PasskeyCredentialRecord {
             credential_id: credential.cred_id().to_vec(),
-            public_key_cose,
             sign_count,
             transports,
             backup_eligible,
