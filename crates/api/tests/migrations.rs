@@ -104,6 +104,11 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .execute(&pool)
         .await
         .expect("grant only session revocation and last-seen updates");
+    sqlx::query("REVOKE INSERT, UPDATE, DELETE ON app.audit_events FROM uimate_rls_test")
+        .execute(&pool)
+        .await
+        .expect("ordinary runtime role must not mutate audit events");
+
     sqlx::query("GRANT UPDATE (consumed_at) ON app.account_link_challenges TO uimate_rls_test")
         .execute(&pool)
         .await
