@@ -581,12 +581,10 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
         .execute(&pool)
         .await
         .expect("grant security metadata reads");
-    sqlx::query(
-        "GRANT INSERT ON app.role_assignments, app.audit_events TO uimate_security_test",
-    )
-    .execute(&pool)
-    .await
-    .expect("grant security inserts");
+    sqlx::query("GRANT INSERT ON app.role_assignments, app.audit_events TO uimate_security_test")
+        .execute(&pool)
+        .await
+        .expect("grant security inserts");
     sqlx::query("GRANT UPDATE (revoked_at) ON app.role_assignments TO uimate_security_test")
         .execute(&pool)
         .await
@@ -1419,12 +1417,10 @@ async fn security_outbox_uses_separate_worker_and_audit_writer_roles() {
     .execute(&pool)
     .await
     .expect("create isolated audit writer role");
-    sqlx::query(
-        "GRANT USAGE ON SCHEMA app TO uimate_outbox_test_worker, uimate_outbox_test_audit",
-    )
-    .execute(&pool)
-    .await
-    .expect("grant outbox test schema usage");
+    sqlx::query("GRANT USAGE ON SCHEMA app TO uimate_outbox_test_worker, uimate_outbox_test_audit")
+        .execute(&pool)
+        .await
+        .expect("grant outbox test schema usage");
     sqlx::query("GRANT SELECT ON app.security_event_outbox TO uimate_outbox_test_worker")
         .execute(&pool)
         .await
@@ -1492,24 +1488,25 @@ async fn security_outbox_uses_separate_worker_and_audit_writer_roles() {
         .expect("verify idempotent second dispatch");
     assert_eq!(second.delivered, 0);
 
-    let delivered_at: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
-        "SELECT delivered_at FROM app.security_event_outbox WHERE id = $1",
-    )
-    .bind(outbox_id)
-    .fetch_one(&pool)
-    .await
-    .expect("read outbox delivery state");
+    let delivered_at: Option<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar("SELECT delivered_at FROM app.security_event_outbox WHERE id = $1")
+            .bind(outbox_id)
+            .fetch_one(&pool)
+            .await
+            .expect("read outbox delivery state");
     assert!(delivered_at.is_some());
-    let audit_count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM app.audit_events WHERE source_outbox_id = $1",
-    )
-    .bind(outbox_id)
-    .fetch_one(&pool)
-    .await
-    .expect("verify idempotent audit insertion");
+    let audit_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM app.audit_events WHERE source_outbox_id = $1")
+            .bind(outbox_id)
+            .fetch_one(&pool)
+            .await
+            .expect("verify idempotent audit insertion");
     assert_eq!(audit_count, 1);
 
     outbox_pool.close().await;
     audit_pool.close().await;
-    test_lock.rollback().await.expect("release outbox test lock");
+    test_lock
+        .rollback()
+        .await
+        .expect("release outbox test lock");
 }
