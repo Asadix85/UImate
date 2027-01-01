@@ -57,7 +57,9 @@ impl SessionRepository for PgSessionRepository {
     fn resolve_session<'a>(
         &'a self,
         token: &'a str,
-    ) -> impl std::future::Future<Output = Result<Option<SessionPrincipal>, SessionRepositoryError>> + Send + 'a {
+    ) -> impl std::future::Future<Output = Result<Option<SessionPrincipal>, SessionRepositoryError>>
+    + Send
+    + 'a {
         async move {
             if token.is_empty() || token.len() > 256 {
                 return Ok(None);
