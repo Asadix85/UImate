@@ -15,6 +15,8 @@ pub mod audit;
 pub mod jobs;
 /// Durable security-event outbox dispatcher.
 pub mod outbox;
+/// Institutional OpenID Connect authorization and identity verification.
+pub mod oidc;
 /// Dedicated privileged PostgreSQL role-management adapter.
 pub mod roles;
 /// Server-side WebAuthn passkey ceremony and credential verifier.
