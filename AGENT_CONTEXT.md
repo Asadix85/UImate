@@ -303,23 +303,31 @@ Implementation branch: `phase-2.2/account-linking-and-security`
 - Session/account-link audit event delivery is not yet wired. A transactional audit outbox/dispatcher is a Phase 3 prerequisite before production auth rollout.
 - Identity HTTP endpoints remain deferred until primary sign-in, recovery, session policy, first institution and Telegram's role are approved.
 
-### Phase 3 — authentication direction accepted; implementation kickoff
+### Phase 3 — authentication implementation in progress
 
-- Kickoff plan: `docs/PHASE_3_KICKOFF.md`.
-- Accepted decision: `docs/adr/0008-passkey-first-and-institutional-sso.md`.
-- Kickoff branch: `phase-3/authentication-and-provider-proof`.
-- **Passkey-first + institutional SSO** is the approved authentication direction.
-- WebAuthn passkeys are the default first-class authenticator; institutional SSO is an additional option where configured.
-- OIDC is the first federation protocol. Add SAML only when a named institution requires it.
-- No password login in the initial release; no automatic account merge by email.
-- Telegram is an optional linked channel/Mini App context, not a primary authenticator.
-- Recovery codes are single-use and stored as hashes; fresh bound institutional SSO may be a recovery proof. No default support impersonation.
-- Initial remembered-device session policy: 30-day absolute / 14-day idle, rotation and per-device revocation; shared-device sessions are short-lived and non-persistent. Validate before production.
-- LMS connector authorization is independent from UImate authentication.
-- Sensitive authenticator, recovery and linking changes require recent step-up authentication.
-- First implementation task: transactional audit outbox/dispatcher for security lifecycle events.
-- No authentication endpoint or provider adapter is considered production-ready until server-side verification, recovery, rate limits, negative tests and threat-model review are complete.
-- For future implementation choices, prefer the strongest user outcome across security, usability, accessibility, maintainability and operating cost; ask the product owner only for genuine business/institution-specific constraints.
+- Accepted direction: `docs/adr/0008-passkey-first-and-institutional-sso.md`.
+- Passkey-first WebAuthn; institution-configured OIDC SSO; no password login in initial release; no email-only account merge.
+- Telegram is an optional linked channel/Mini App context, not primary authentication.
+- Recovery codes are single-use and stored as hashes; sensitive security changes require step-up authentication.
+- Initial remembered-device session policy: 30-day absolute / 14-day idle, subject to pre-production review.
+- Transactional security-event outbox schema and worker are implemented on `phase-3.1/durable-security-events`.
+- Privileged role grant/revoke retains direct same-transaction append-only audit writes. The outbox dispatcher is implemented and independently tested; session/passkey/OIDC/account-link event producers remain to be wired.
+- Outbox worker uses separate OUTBOX_DATABASE_URL and AUDIT_DATABASE_URL pools, SKIP LOCKED leases, idempotent audit insertion, bounded retry and dead-lettering.
+- Passkey, recovery-code, WebAuthn challenge and OIDC transaction/config persistence schema is added.
+- **Still incomplete:** WebAuthn cryptographic verifier/ceremonies, OIDC callback/JWT/JWKS verification, recovery use cases/rate limits, session middleware, public identity API, Telegram initData verification and audit outbox emission for all identity lifecycle events.
+- Do not expose production authentication routes until those controls and negative tests pass.
+
+### Phase 4 — connector and sync foundations in progress
+
+- Durable PostgreSQL jobs with separate enqueue scheduler and worker lease adapters.
+- Institution and connector configuration schema; secrets remain in a managed secret store.
+- User-owned connector accounts, sync runs, checkpoints and connector-record snapshots use forced RLS and composite ownership keys.
+- Provider-neutral LMS connector contract covers courses, enrollments, assignments, announcements and schedules.
+- Sync repository atomically upserts records, advances checkpoints and updates run counters; per-resource advisory locks and uniqueness protect replay.
+- First institution target: University of Isfahan LMS at `https://lms.ui.ac.ir`. The platform/vendor, official API and authentication contract are not verified; do not assume Moodle or use undocumented/private endpoints.
+- **Still incomplete:** concrete authorized LMS adapter, worker handler registry/job processor, synthetic vendor fixtures, live end-to-end sync and operational runbooks.
+- Phase 3/4 implementation branch: `phase-3.1/durable-security-events`; stacked Draft PR [#7](https://github.com/Asadix85/UImate/pull/7).
+- Future implementation choices should optimize security, usability, accessibility, maintainability and operating cost; ask the product owner only for genuine business/institution-specific constraints.
 
 ## 13. Authoritative project documents
 
@@ -331,7 +339,9 @@ Implementation branch: `phase-2.2/account-linking-and-security`
 - Domain glossary, ERD, identity and tenancy model: `docs/domain/`
 - Phase 1 verification: `docs/PHASE_1_FOUNDATION_REPORT.md`
 - Phase 2 plan and progress: `docs/PHASE_2_PLAN.md`, `docs/PHASE_2_PROGRESS_REPORT.md`
-- Phase 3 kickoff: `docs/PHASE_3_KICKOFF.md`
+- Phase 3 kickoff/progress: `docs/PHASE_3_KICKOFF.md`, `docs/PHASE_3_PROGRESS_REPORT.md`
+- Phase 4 kickoff/progress: `docs/PHASE_4_KICKOFF.md`, `docs/PHASE_4_PROGRESS_REPORT.md`
+- Durable outbox/connector foundations: `docs/adr/0009-durable-outbox-and-connector-sync-foundations.md`
 - Accepted authentication decision: `docs/adr/0008-passkey-first-and-institutional-sso.md`
 - Privileged DB roles: `docs/security/PHASE_2_PRIVILEGED_DB_ROLES.md`
 - UX journeys and design system: `docs/ux/`

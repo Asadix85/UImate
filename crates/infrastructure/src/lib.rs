@@ -9,7 +9,13 @@
 pub mod account_links;
 /// Dedicated append-only PostgreSQL audit writer.
 pub mod audit;
+/// PostgreSQL durable job queue for connector synchronization.
+pub mod jobs;
+/// Durable security-event outbox dispatcher.
+pub mod outbox;
 /// Dedicated privileged PostgreSQL role-management adapter.
 pub mod roles;
 /// PostgreSQL-backed session lifecycle adapter and secure token issuer.
 pub mod sessions;
+/// User-scoped sync runs, records and checkpoint persistence.
+pub mod sync;

@@ -41,4 +41,4 @@ UImate starts with an empty PostgreSQL database. Existing users must establish a
 
 ## Project status
 
-**Phase 1 — complete and CI/security verified.** **Phase 2 — identity and tenant safety in progress.** No production deployment or legacy system changes are authorized.
+**Phase 1 — complete. Phase 2 — implementation complete, review/merge pending. Phase 3 — durable security outbox and auth persistence foundations implemented; cryptographic authentication still in progress. Phase 4 — durable job queue and sync foundations implemented; first live LMS adapter remains pending.** No production deployment, live LMS connection or legacy system changes are authorized.

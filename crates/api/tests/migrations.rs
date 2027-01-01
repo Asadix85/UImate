@@ -13,6 +13,7 @@ use uimate_application::{
         ProviderVerificationError, UnlinkOutcome, VerifiedProviderSubject,
     },
     audit::{AuditEvent, AuditOutcome, AuditWriter},
+    connectors::{ConnectorRecord, SyncCursor, SyncResource},
     roles::{PrivilegedRole, RoleChangeOutcome, RoleManagementService, RoleQueryService},
     sessions::{SessionError, SessionPolicy, SessionService},
 };
@@ -20,8 +21,11 @@ use uimate_domain::{ProviderKey, UserId};
 use uimate_infrastructure::{
     account_links::{PgAccountLinkRepository, SystemAccountLinkClock, UuidLinkChallengeIssuer},
     audit::PgAuditWriter,
+    jobs::{PgDurableJobQueue, PgDurableJobScheduler},
+    outbox::PgSecurityEventOutbox,
     roles::{PgRoleAssignmentRepository, PgRoleQueryRepository},
     sessions::{PgSessionRepository, SystemSessionClock, UuidSessionTokenIssuer},
+    sync::PgSyncRepository,
 };
 
 #[tokio::test]
@@ -996,4 +1000,533 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
         .rollback()
         .await
         .expect("release integration-test lock");
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn durable_jobs_are_idempotent_leased_and_dead_lettered() {
+    let database_url = std::env::var("DATABASE_URL")
+        .expect("DATABASE_URL must point to a disposable test database");
+    let pool = PgPoolOptions::new()
+        .max_connections(4)
+        .connect(&database_url)
+        .await
+        .expect("connect to test PostgreSQL");
+    let mut test_lock = pool
+        .begin()
+        .await
+        .expect("begin durable-job integration-test lock");
+    sqlx::query("SELECT pg_advisory_xact_lock(741234, 20270101)")
+        .execute(&mut *test_lock)
+        .await
+        .expect("serialize PostgreSQL integration tests");
+
+    let migrations_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
+    let migrator = sqlx::migrate::Migrator::new(migrations_dir.as_path())
+        .await
+        .expect("load SQL migrations");
+    migrator.run(&pool).await.expect("apply migrations");
+
+    let scheduler = PgDurableJobScheduler::new(pool.clone());
+    let queue = PgDurableJobQueue::new(pool.clone());
+    let dedupe_key = format!("sync-test:{}", uuid::Uuid::new_v4());
+    let first_id = scheduler
+        .enqueue(
+            "sync",
+            "sync.account",
+            &serde_json::json!({"account_id":"synthetic"}),
+            &dedupe_key,
+            chrono::Utc::now(),
+            2,
+        )
+        .await
+        .expect("enqueue synthetic sync job");
+    let duplicate_id = scheduler
+        .enqueue(
+            "sync",
+            "sync.account",
+            &serde_json::json!({"account_id":"synthetic"}),
+            &dedupe_key,
+            chrono::Utc::now(),
+            2,
+        )
+        .await
+        .expect("idempotent enqueue");
+    assert_eq!(first_id, duplicate_id, "dedupe key must return one job");
+
+    let claimed = queue.claim("sync", 10, 60).await.expect("claim sync job");
+    assert_eq!(claimed.len(), 1);
+    assert_eq!(claimed[0].id(), first_id);
+    assert_eq!(claimed[0].attempts(), 1);
+    assert!(format!("{:?}", claimed[0]).contains("[REDACTED]"));
+    assert!(
+        queue
+            .claim("sync", 10, 60)
+            .await
+            .expect("no duplicate claim")
+            .is_empty()
+    );
+    assert!(
+        queue
+            .complete(&claimed[0])
+            .await
+            .expect("complete owned lease")
+    );
+    assert!(
+        !queue
+            .complete(&claimed[0])
+            .await
+            .expect("old lease cannot complete twice")
+    );
+
+    let dead_key = format!("sync-dead-test:{}", uuid::Uuid::new_v4());
+    scheduler
+        .enqueue(
+            "sync",
+            "sync.account",
+            &serde_json::json!({"account_id":"synthetic"}),
+            &dead_key,
+            chrono::Utc::now(),
+            1,
+        )
+        .await
+        .expect("enqueue one-attempt job");
+    let dead_claim = queue
+        .claim("sync", 10, 60)
+        .await
+        .expect("claim one-attempt job")
+        .into_iter()
+        .find(|job| job.job_type() == "sync.account")
+        .expect("one-attempt job is available");
+    assert!(
+        queue
+            .retry(&dead_claim, "temporary_failure", 1)
+            .await
+            .expect("dead-letter exhausted job")
+    );
+    let dead_status: String =
+        sqlx::query_scalar("SELECT status FROM app.durable_jobs WHERE id = $1")
+            .bind(dead_claim.id())
+            .fetch_one(&pool)
+            .await
+            .expect("read dead-letter status");
+    assert_eq!(dead_status, "dead");
+
+    test_lock
+        .rollback()
+        .await
+        .expect("release durable-job test lock");
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn sync_page_commit_is_idempotent_and_user_scoped() {
+    let database_url = std::env::var("DATABASE_URL")
+        .expect("DATABASE_URL must point to a disposable test database");
+    let pool = PgPoolOptions::new()
+        .max_connections(6)
+        .connect(&database_url)
+        .await
+        .expect("connect to test PostgreSQL");
+    let mut test_lock = pool
+        .begin()
+        .await
+        .expect("begin sync integration-test lock");
+    sqlx::query("SELECT pg_advisory_xact_lock(741234, 20270101)")
+        .execute(&mut *test_lock)
+        .await
+        .expect("serialize PostgreSQL integration tests");
+
+    let migrations_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
+    let migrator = sqlx::migrate::Migrator::new(migrations_dir.as_path())
+        .await
+        .expect("load SQL migrations");
+    migrator.run(&pool).await.expect("apply migrations");
+
+    let role_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_sync_test')",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("check sync test role");
+    if role_exists {
+        sqlx::query("DROP OWNED BY uimate_sync_test")
+            .execute(&pool)
+            .await
+            .expect("drop old sync role grants");
+        sqlx::query("DROP ROLE uimate_sync_test")
+            .execute(&pool)
+            .await
+            .expect("drop old sync test role");
+    }
+    sqlx::query(
+        "CREATE ROLE uimate_sync_test LOGIN PASSWORD 'uimate_sync_test_pw' NOSUPERUSER NOBYPASSRLS",
+    )
+    .execute(&pool)
+    .await
+    .expect("create ordinary sync runtime role");
+    sqlx::query("GRANT USAGE ON SCHEMA app TO uimate_sync_test")
+        .execute(&pool)
+        .await
+        .expect("grant sync schema usage");
+    sqlx::query("GRANT EXECUTE ON FUNCTION app.current_user_id() TO uimate_sync_test")
+        .execute(&pool)
+        .await
+        .expect("grant sync RLS helper");
+    sqlx::query("GRANT SELECT ON app.institutions, app.connector_configs TO uimate_sync_test")
+        .execute(&pool)
+        .await
+        .expect("grant institution configuration reads");
+    sqlx::query(
+        "GRANT SELECT, INSERT, UPDATE ON app.user_connector_accounts, app.sync_runs, \
+         app.sync_checkpoints, app.connector_records TO uimate_sync_test",
+    )
+    .execute(&pool)
+    .await
+    .expect("grant user-scoped sync operations");
+
+    let user_a = UserId::new();
+    let user_b = UserId::new();
+    for user in [user_a, user_b] {
+        sqlx::query("INSERT INTO app.users (id) VALUES ($1)")
+            .bind(user.as_uuid())
+            .execute(&pool)
+            .await
+            .expect("create synthetic sync user");
+    }
+    let institution_id: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO app.institutions (slug, display_name) \
+         VALUES ('sync-test-university', 'Sync Test University') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("create synthetic institution");
+    let config_id: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO app.connector_configs (institution_id, connector_key, enabled) \
+         VALUES ($1, 'sync-test-lms', true) RETURNING id",
+    )
+    .bind(institution_id)
+    .fetch_one(&pool)
+    .await
+    .expect("create synthetic connector configuration");
+    let account_a: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO app.user_connector_accounts \
+         (user_id, connector_config_id, external_account_ref) \
+         VALUES ($1, $2, 'synthetic-a') RETURNING id",
+    )
+    .bind(user_a.as_uuid())
+    .bind(config_id)
+    .fetch_one(&pool)
+    .await
+    .expect("create user A connector account");
+    let account_b: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO app.user_connector_accounts \
+         (user_id, connector_config_id, external_account_ref) \
+         VALUES ($1, $2, 'synthetic-b') RETURNING id",
+    )
+    .bind(user_b.as_uuid())
+    .bind(config_id)
+    .fetch_one(&pool)
+    .await
+    .expect("create user B connector account");
+
+    let sync_options = PgConnectOptions::from_str(&database_url)
+        .expect("parse sync test database URL")
+        .username("uimate_sync_test")
+        .password("uimate_sync_test_pw");
+    let sync_pool = PgPoolOptions::new()
+        .max_connections(4)
+        .connect_with(sync_options)
+        .await
+        .expect("connect as ordinary sync runtime role");
+    let repository = PgSyncRepository::new(sync_pool.clone());
+    let run_id = repository
+        .begin_run(user_a, account_a, None)
+        .await
+        .expect("begin user A sync run");
+    assert!(
+        repository
+            .start_run(user_a, run_id)
+            .await
+            .expect("start sync run")
+    );
+
+    let record = ConnectorRecord::new(
+        SyncResource::Assignments,
+        "synthetic-assignment-1",
+        Some("revision-1".to_owned()),
+        &serde_json::json!({"title":"Synthetic assignment","due_at":null}),
+    )
+    .expect("create synthetic connector record");
+    let cursor = SyncCursor::new(&serde_json::json!({"page":2})).expect("create synthetic cursor");
+    let first = repository
+        .commit_page(
+            user_a,
+            run_id,
+            account_a,
+            SyncResource::Assignments,
+            std::slice::from_ref(&record),
+            Some(&cursor),
+            true,
+        )
+        .await
+        .expect("commit first page and checkpoint atomically");
+    assert_eq!(first.seen, 1);
+    assert_eq!(first.created, 1);
+    assert_eq!(first.updated, 0);
+    assert_eq!(first.unchanged, 0);
+
+    let replay = repository
+        .commit_page(
+            user_a,
+            run_id,
+            account_a,
+            SyncResource::Assignments,
+            &[record],
+            None,
+            false,
+        )
+        .await
+        .expect("replay final page idempotently");
+    assert_eq!(replay.created, 0);
+    assert_eq!(replay.updated, 0);
+    assert_eq!(replay.unchanged, 1);
+
+    let status: String = sqlx::query_scalar("SELECT status FROM app.sync_runs WHERE id = $1")
+        .bind(run_id)
+        .fetch_one(&pool)
+        .await
+        .expect("read sync run status");
+    assert_eq!(status, "succeeded");
+    let record_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM app.connector_records WHERE connector_account_id = $1",
+    )
+    .bind(account_a)
+    .fetch_one(&pool)
+    .await
+    .expect("count idempotent connector records");
+    assert_eq!(record_count, 1);
+
+    let mut user_scope = sync_pool
+        .begin()
+        .await
+        .expect("begin user-scoped connector read");
+    sqlx::query("SELECT set_config('app.user_id', $1, true)")
+        .bind(user_a.as_uuid().to_string())
+        .execute(&mut *user_scope)
+        .await
+        .expect("set user A context");
+    let cross_user_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM app.connector_records WHERE user_id = $1")
+            .bind(user_b.as_uuid())
+            .fetch_one(&mut *user_scope)
+            .await
+            .expect("query user B records under user A context");
+    assert_eq!(cross_user_count, 0);
+    let cross_user_insert = sqlx::query(
+        "INSERT INTO app.connector_records \
+         (user_id, connector_account_id, resource_type, external_id, payload) \
+         VALUES ($1, $2, 'courses', 'forged-course', '{}'::jsonb)",
+    )
+    .bind(user_b.as_uuid())
+    .bind(account_b)
+    .execute(&mut *user_scope)
+    .await;
+    assert!(
+        cross_user_insert.is_err(),
+        "cross-user connector writes must be denied"
+    );
+    user_scope
+        .rollback()
+        .await
+        .expect("rollback user-scoped test transaction");
+
+    sync_pool.close().await;
+    test_lock
+        .rollback()
+        .await
+        .expect("release sync integration-test lock");
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn security_outbox_uses_separate_worker_and_audit_writer_roles() {
+    let database_url = std::env::var("DATABASE_URL")
+        .expect("DATABASE_URL must point to a disposable test database");
+    let pool = PgPoolOptions::new()
+        .max_connections(8)
+        .connect(&database_url)
+        .await
+        .expect("connect to test PostgreSQL");
+    let mut test_lock = pool
+        .begin()
+        .await
+        .expect("begin outbox integration-test lock");
+    sqlx::query("SELECT pg_advisory_xact_lock(741234, 20270101)")
+        .execute(&mut *test_lock)
+        .await
+        .expect("serialize PostgreSQL integration tests");
+
+    let migrations_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
+    let migrator = sqlx::migrate::Migrator::new(migrations_dir.as_path())
+        .await
+        .expect("load SQL migrations");
+    migrator.run(&pool).await.expect("apply migrations");
+
+    for (role_name, drop_owned, drop_role) in [
+        (
+            "uimate_outbox_test_worker",
+            "DROP OWNED BY uimate_outbox_test_worker",
+            "DROP ROLE uimate_outbox_test_worker",
+        ),
+        (
+            "uimate_outbox_test_audit",
+            "DROP OWNED BY uimate_outbox_test_audit",
+            "DROP ROLE uimate_outbox_test_audit",
+        ),
+    ] {
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
+                .bind(role_name)
+                .fetch_one(&pool)
+                .await
+                .expect("check outbox test role");
+        if exists {
+            sqlx::query(drop_owned)
+                .execute(&pool)
+                .await
+                .expect("drop old outbox test grants");
+            sqlx::query(drop_role)
+                .execute(&pool)
+                .await
+                .expect("drop old outbox test role");
+        }
+    }
+
+    sqlx::query(
+        "CREATE ROLE uimate_outbox_test_worker LOGIN PASSWORD 'uimate_outbox_worker_pw' \
+         NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS",
+    )
+    .execute(&pool)
+    .await
+    .expect("create ordinary outbox worker role");
+    sqlx::query(
+        "CREATE ROLE uimate_outbox_test_audit LOGIN PASSWORD 'uimate_outbox_audit_pw' \
+         NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS",
+    )
+    .execute(&pool)
+    .await
+    .expect("create isolated audit writer role");
+    sqlx::query("GRANT USAGE ON SCHEMA app TO uimate_outbox_test_worker, uimate_outbox_test_audit")
+        .execute(&pool)
+        .await
+        .expect("grant outbox test schema usage");
+    sqlx::query("GRANT SELECT ON app.security_event_outbox TO uimate_outbox_test_worker")
+        .execute(&pool)
+        .await
+        .expect("grant outbox worker reads");
+    sqlx::query(
+        "GRANT UPDATE (available_at, attempts, locked_at, lease_token, delivered_at, \
+         dead_lettered_at, last_error_code) ON app.security_event_outbox \
+         TO uimate_outbox_test_worker",
+    )
+    .execute(&pool)
+    .await
+    .expect("grant outbox lease and delivery columns only");
+    sqlx::query("GRANT INSERT ON app.audit_events TO uimate_outbox_test_audit")
+        .execute(&pool)
+        .await
+        .expect("grant audit append only");
+    sqlx::query("GRANT INSERT ON app.audit_delivery_receipts TO uimate_outbox_test_audit")
+        .execute(&pool)
+        .await
+        .expect("grant idempotency receipt insert only");
+
+    let actor = UserId::new();
+    sqlx::query("INSERT INTO app.users (id) VALUES ($1)")
+        .bind(actor.as_uuid())
+        .execute(&pool)
+        .await
+        .expect("create synthetic outbox actor");
+    let outbox_id: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO app.security_event_outbox \
+         (event_type, actor_user_id, target_type, target_id, outcome, metadata, dedupe_key) \
+         VALUES ('security.test.event', $1, 'test', 'synthetic-target', 'success', \
+                 '{}'::jsonb, $2) RETURNING id",
+    )
+    .bind(actor.as_uuid())
+    .bind(format!("outbox-test:{}", uuid::Uuid::new_v4()))
+    .fetch_one(&pool)
+    .await
+    .expect("insert synthetic outbox event");
+
+    let outbox_options = PgConnectOptions::from_str(&database_url)
+        .expect("parse outbox test URL")
+        .username("uimate_outbox_test_worker")
+        .password("uimate_outbox_worker_pw");
+    let audit_options = PgConnectOptions::from_str(&database_url)
+        .expect("parse audit test URL")
+        .username("uimate_outbox_test_audit")
+        .password("uimate_outbox_audit_pw");
+    let outbox_pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(outbox_options)
+        .await
+        .expect("connect with least-privilege outbox worker role");
+    let audit_pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(audit_options)
+        .await
+        .expect("connect with INSERT-only audit writer role");
+
+    let audit_current_user: String = sqlx::query_scalar("SELECT current_user")
+        .fetch_one(&audit_pool)
+        .await
+        .expect("read audit writer database role");
+    assert_eq!(audit_current_user, "uimate_outbox_test_audit");
+    let audit_insert_granted: bool = sqlx::query_scalar(
+        "SELECT has_table_privilege('uimate_outbox_test_audit', 'app.audit_events', 'INSERT')",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("check audit writer table privilege");
+    assert!(
+        audit_insert_granted,
+        "audit writer must have table-level INSERT"
+    );
+
+    let dispatcher = PgSecurityEventOutbox::new(outbox_pool.clone(), audit_pool.clone());
+    let first = dispatcher
+        .dispatch_once(8)
+        .await
+        .expect("dispatch synthetic security event");
+    assert_eq!(first.delivered, 1);
+    assert_eq!(first.failed, 0);
+    let second = dispatcher
+        .dispatch_once(8)
+        .await
+        .expect("verify idempotent second dispatch");
+    assert_eq!(second.delivered, 0);
+
+    let delivered_at: Option<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar("SELECT delivered_at FROM app.security_event_outbox WHERE id = $1")
+            .bind(outbox_id)
+            .fetch_one(&pool)
+            .await
+            .expect("read outbox delivery state");
+    assert!(delivered_at.is_some());
+    let audit_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM app.audit_events WHERE source_outbox_id = $1")
+            .bind(outbox_id)
+            .fetch_one(&pool)
+            .await
+            .expect("verify idempotent audit insertion");
+    assert_eq!(audit_count, 1);
+
+    outbox_pool.close().await;
+    audit_pool.close().await;
+    test_lock
+        .rollback()
+        .await
+        .expect("release outbox test lock");
 }
