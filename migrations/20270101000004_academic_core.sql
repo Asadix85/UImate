@@ -160,22 +160,35 @@ CREATE INDEX academic_change_feed_idx
     ON app.academic_change_events(user_id, occurred_at DESC, id DESC);
 
 -- Every academic table is user-owned and default-deny without transaction-local context.
-DO $$
-DECLARE
-    table_name text;
-BEGIN
-    FOREACH table_name IN ARRAY ARRAY[
-        'academic_courses', 'academic_assignments', 'manual_tasks',
-        'academic_announcements', 'academic_events', 'academic_change_events'
-    ] LOOP
-        EXECUTE format('ALTER TABLE app.%I ENABLE ROW LEVEL SECURITY', table_name);
-        EXECUTE format('ALTER TABLE app.%I FORCE ROW LEVEL SECURITY', table_name);
-        EXECUTE format(
-            'CREATE POLICY %I ON app.%I USING (user_id = app.current_user_id()) WITH CHECK (user_id = app.current_user_id())',
-            table_name || '_owner_all', table_name
-        );
-    END LOOP;
-END $$;
+ALTER TABLE app.academic_courses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.academic_courses FORCE ROW LEVEL SECURITY;
+CREATE POLICY academic_courses_owner_all ON app.academic_courses
+    USING (user_id = app.current_user_id()) WITH CHECK (user_id = app.current_user_id());
+
+ALTER TABLE app.academic_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.academic_assignments FORCE ROW LEVEL SECURITY;
+CREATE POLICY academic_assignments_owner_all ON app.academic_assignments
+    USING (user_id = app.current_user_id()) WITH CHECK (user_id = app.current_user_id());
+
+ALTER TABLE app.manual_tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.manual_tasks FORCE ROW LEVEL SECURITY;
+CREATE POLICY manual_tasks_owner_all ON app.manual_tasks
+    USING (user_id = app.current_user_id()) WITH CHECK (user_id = app.current_user_id());
+
+ALTER TABLE app.academic_announcements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.academic_announcements FORCE ROW LEVEL SECURITY;
+CREATE POLICY academic_announcements_owner_all ON app.academic_announcements
+    USING (user_id = app.current_user_id()) WITH CHECK (user_id = app.current_user_id());
+
+ALTER TABLE app.academic_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.academic_events FORCE ROW LEVEL SECURITY;
+CREATE POLICY academic_events_owner_all ON app.academic_events
+    USING (user_id = app.current_user_id()) WITH CHECK (user_id = app.current_user_id());
+
+ALTER TABLE app.academic_change_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.academic_change_events FORCE ROW LEVEL SECURITY;
+CREATE POLICY academic_change_events_owner_all ON app.academic_change_events
+    USING (user_id = app.current_user_id()) WITH CHECK (user_id = app.current_user_id());
 
 REVOKE ALL ON app.academic_courses, app.academic_assignments, app.manual_tasks,
     app.academic_announcements, app.academic_events, app.academic_change_events FROM PUBLIC;
