@@ -444,9 +444,12 @@ Draft PR [#14](https://github.com/Asadix85/UImate/pull/14) contains this slice a
 - [x] Fixed compile/lint findings from CI: typed malformed-cookie errors, OpenAPI-safe string session IDs, explicit API application dependency/lockfile, correct Axum router-state composition, Markdown docs and single-match lints.
 - [x] Final CI [53190763475](https://github.com/Asadix85/UImate/actions/runs/53190763475) passed on head `489b30e88d81e862117e73080ef3f2859bb051ea`: formatting, Clippy with warnings denied, all workspace tests, PostgreSQL migration/session integration suite, frontend typecheck/build and pnpm audit.
 - [x] Final Security [53190763447](https://github.com/Asadix85/UImate/actions/runs/53190763447) passed Gitleaks and cargo-audit.
-- [ ] Add PostgreSQL tests for auth middleware, session rotation, logout and RLS behavior.
+- [x] Existing non-superuser PostgreSQL tests cover token-digest-only storage, cross-user rotation denial, exactly-one-winner concurrent rotation, predecessor invalidation, logout and revoke-all.
+- [x] Added PostgreSQL assertions for transactional session outbox events and absence of raw tokens in event metadata.
+- [ ] Dedicated PostgreSQL-backed HTTP middleware/route integration tests remain outstanding.
 - [x] Session creation, rotation, logout and revoke-all append sanitized lifecycle events to the security outbox in the same transaction as session mutations; failed event writes roll back the mutation.
 - [x] Runtime role provisioning grants INSERT-only access to the security outbox; integration tests verify event counts and absence of raw session tokens in metadata.
+- [x] Latest verified head `fd8aa491c1f0ce22b5a545d12cf066cee0f38aa1` passed [CI 53192398661](https://github.com/Asadix85/UImate/actions/runs/53192398661) and [Security 53192398633](https://github.com/Asadix85/UImate/actions/runs/53192398633), including Rust fmt/Clippy/workspace tests, PostgreSQL integration, frontend typecheck/build and dependency audit.
 - [ ] Connect a verified Passkey/OIDC authentication result to initial session issuance; there is intentionally no route that creates a session from unverified input.
 - [ ] Institution SSO config/secret-manager loading, account provisioning policy, recovery and idle-session expiry remain unresolved.
 - This slice does not enable a production login flow, create users, merge identities, or authorize deployment. No merge/deploy/beta is authorized.
