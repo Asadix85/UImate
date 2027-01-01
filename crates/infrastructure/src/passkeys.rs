@@ -284,7 +284,7 @@ impl PasskeyProvider {
             .map_err(|_| PasskeyProviderError::Serialization)?;
 
         Ok(PasskeyCredentialRecord {
-            credential_id: credential.cred_id().as_ref().to_vec(),
+            credential_id: credential.cred_id().to_vec(),
             public_key_cose,
             sign_count,
             transports,
