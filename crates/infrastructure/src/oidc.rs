@@ -15,7 +15,7 @@ use std::{
 };
 
 use openidconnect::{
-    AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce, OAuth2TokenResponse,
+    AccessTokenHash, AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce, OAuth2TokenResponse,
     AsyncHttpClient, EndpointMaybeSet, EndpointNotSet, EndpointSet, HttpRequest, HttpResponse,
     PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
     core::{CoreAuthenticationFlow, CoreClient, CoreProviderMetadata},
@@ -331,9 +331,26 @@ impl InstitutionalOidcProvider {
             .id_token()
             .ok_or(OidcProviderError::InvalidIdentity)?;
         let nonce = Nonce::new(nonce.to_owned());
+        let id_token_verifier = self.client.id_token_verifier();
         let claims = id_token
-            .claims(&self.client.id_token_verifier(), &nonce)
+            .claims(&id_token_verifier, &nonce)
             .map_err(|_| OidcProviderError::InvalidIdentity)?;
+
+        if let Some(expected_access_token_hash) = claims.access_token_hash() {
+            let actual_access_token_hash = AccessTokenHash::from_token(
+                token_response.access_token(),
+                id_token
+                    .signing_alg()
+                    .map_err(|_| OidcProviderError::InvalidIdentity)?,
+                id_token
+                    .signing_key(&id_token_verifier)
+                    .map_err(|_| OidcProviderError::InvalidIdentity)?,
+            )
+            .map_err(|_| OidcProviderError::InvalidIdentity)?;
+            if actual_access_token_hash != *expected_access_token_hash {
+                return Err(OidcProviderError::InvalidIdentity);
+            }
+        }
 
         let issuer = claims.issuer().url().as_str().to_owned();
         let subject = claims.subject().as_str().to_owned();
