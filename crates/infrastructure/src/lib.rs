@@ -13,6 +13,8 @@ pub mod account_links;
 pub mod audit;
 /// PostgreSQL durable job queue for connector synchronization.
 pub mod jobs;
+/// Server-managed institutional OIDC configuration lookup and secret resolution.
+pub mod oidc_config;
 /// Institutional OpenID Connect authorization and identity verification.
 pub mod oidc;
 /// Encrypted, single-use institutional OIDC transaction persistence.
