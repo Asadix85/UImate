@@ -56,7 +56,7 @@ This is the schema contract for the identity/tenant-safety slice. The migration 
 - granted_by_user_id UUID NULL REFERENCES app.users(id)
 - granted_at, revoked_at
 - Unique active assignment per (user_id, role_key)
-- Runtime users may read their own roles but may not grant or revoke roles.
+- Runtime users may read their own roles but may not grant or revoke roles. User creation and role writes use separately privileged application paths.
 
 ### app.audit_events
 
@@ -68,7 +68,7 @@ This is the schema contract for the identity/tenant-safety slice. The migration 
 - request_id UUID NULL
 - metadata JSONB NOT NULL DEFAULT '{}', object only and sanitized
 - created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-- Append-only for the normal runtime role; no update/delete policy.
+- Append-only for the normal runtime role; no insert/update/delete policy. Audit writes use a separately privileged writer.
 
 ## Invariants and indexes
 
@@ -80,7 +80,7 @@ This is the schema contract for the identity/tenant-safety slice. The migration 
 - Role assignments cannot be self-created by an ordinary user.
 - Audit events cannot be modified by the ordinary runtime role.
 - All user-owned tables have RLS enabled and forced, with default-deny behavior when app.user_id is missing.
-- Runtime database role is non-superuser and has no BYPASSRLS.
+- Runtime database role is non-superuser and has no BYPASSRLS. Provision column-level privileges so users can revoke sessions but cannot extend expiry or alter token hashes.
 - No academic or LMS data table is introduced in this migration.
 
 ## Migration sequencing
