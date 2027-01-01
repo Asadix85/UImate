@@ -104,7 +104,8 @@ GRANT SELECT, INSERT ON app.passkey_credentials, app.recovery_codes TO uimate_ru
 GRANT UPDATE (sign_count, transports, backup_eligible, backup_state, credential_data, last_used_at, revoked_at, nickname) ON app.passkey_credentials TO uimate_runtime;
 GRANT UPDATE (used_at, revoked_at) ON app.recovery_codes TO uimate_runtime;
 GRANT SELECT, INSERT ON app.webauthn_challenges, app.oidc_auth_transactions TO uimate_runtime;
-GRANT UPDATE (consumed_at) ON app.webauthn_challenges, app.oidc_auth_transactions TO uimate_runtime;
+GRANT UPDATE (consumed_at) ON app.webauthn_challenges TO uimate_runtime;
+GRANT UPDATE (consumed_at, identity_linked_at) ON app.oidc_auth_transactions TO uimate_runtime;
 GRANT SELECT, INSERT, UPDATE ON app.user_connector_accounts, app.sync_runs, app.sync_checkpoints, app.connector_records TO uimate_runtime;
 GRANT SELECT, INSERT, UPDATE ON app.academic_courses, app.academic_assignments, app.manual_tasks, app.academic_announcements, app.academic_events TO uimate_runtime;
 GRANT SELECT, INSERT ON app.academic_change_events TO uimate_runtime;
