@@ -5,6 +5,8 @@
 
 #![forbid(unsafe_code)]
 
+/// Academic core validation and use-case input types.
+pub mod academic;
 /// Provider-neutral account-link challenge and external identity use cases.
 pub mod account_links;
 /// Append-only audit event contract.
