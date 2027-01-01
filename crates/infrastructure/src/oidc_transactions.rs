@@ -112,12 +112,8 @@ impl PgOidcTransactionRepository {
             pkce_verifier: start.pkce_verifier.clone(),
             nonce: start.nonce.clone(),
         };
-        let ciphertext = encrypt_protocol_secrets(
-            &self.key,
-            sso_config_id,
-            redirect_uri,
-            &secrets,
-        )?;
+        let ciphertext =
+            encrypt_protocol_secrets(&self.key, sso_config_id, redirect_uri, &secrets)?;
 
         let id = sqlx::query_scalar::<_, Uuid>(
             "INSERT INTO app.oidc_auth_transactions \
@@ -173,12 +169,8 @@ impl PgOidcTransactionRepository {
             return Ok(None);
         };
 
-        let secrets = decrypt_protocol_secrets(
-            &self.key,
-            sso_config_id,
-            &stored_redirect_uri,
-            &ciphertext,
-        )?;
+        let secrets =
+            decrypt_protocol_secrets(&self.key, sso_config_id, &stored_redirect_uri, &ciphertext)?;
         let actual_nonce_hash = Sha256::digest(secrets.nonce.as_bytes());
         if actual_nonce_hash.as_slice() != nonce_hash.as_slice() {
             return Err(OidcTransactionError);
@@ -265,26 +257,30 @@ mod tests {
             pkce_verifier: "verifier-secret".to_owned(),
             nonce: "nonce-secret".to_owned(),
         };
-        let encrypted =
-            encrypt_protocol_secrets(&key, config_id, redirect_uri, &secrets)
-                .expect("encrypt protocol secrets");
-        assert!(!encrypted
-            .windows(b"verifier-secret".len())
-            .any(|window| window == b"verifier-secret"));
+        let encrypted = encrypt_protocol_secrets(&key, config_id, redirect_uri, &secrets)
+            .expect("encrypt protocol secrets");
+        assert!(
+            !encrypted
+                .windows(b"verifier-secret".len())
+                .any(|window| window == b"verifier-secret")
+        );
 
-        let decrypted =
-            decrypt_protocol_secrets(&key, config_id, redirect_uri, &encrypted)
-                .expect("decrypt protocol secrets");
+        let decrypted = decrypt_protocol_secrets(&key, config_id, redirect_uri, &encrypted)
+            .expect("decrypt protocol secrets");
         assert_eq!(decrypted.pkce_verifier, secrets.pkce_verifier);
         assert_eq!(decrypted.nonce, secrets.nonce);
 
-        assert!(decrypt_protocol_secrets(
-            &key,
-            config_id,
-            "https://attacker.example/callback",
-            &encrypted,
-        )
-        .is_err());
-        assert!(decrypt_protocol_secrets(&[0x33; 32], config_id, redirect_uri, &encrypted).is_err());
+        assert!(
+            decrypt_protocol_secrets(
+                &key,
+                config_id,
+                "https://attacker.example/callback",
+                &encrypted,
+            )
+            .is_err()
+        );
+        assert!(
+            decrypt_protocol_secrets(&[0x33; 32], config_id, redirect_uri, &encrypted).is_err()
+        );
     }
 }
