@@ -1,0 +1,45 @@
+# Phase 3.7 — Institutional OIDC sign-in and account linking
+
+**Status:** implementation in progress; not production-ready  
+**Branch:** `phase-3.7/institutional-oidc-sign-in`  
+**Base:** `main` after Phase 3.6 / PR #15
+
+## Implemented in this branch
+
+- Added a read-only PostgreSQL adapter for enabled institution SSO configuration.
+- Client secrets are resolved only from server-side `env://VARIABLE_NAME` references. Arbitrary URLs, filesystem paths and client-provided secret references are rejected.
+- OIDC discovery metadata must match the exact authorization, token and JWKS endpoint URLs stored in the institution configuration. HTTPS and host allowlisting remain enforced.
+- The current verifier accepts one configured audience, exactly equal to the registered client ID.
+- Added public OIDC login start and callback routes. Login succeeds only for a previously linked external identity belonging to an active UImate account; there is no automatic account creation or email-based account linking.
+- Added authenticated OIDC account linking. The start endpoint requires the exact configured Origin, a valid session and authentication within the previous 10 minutes. The callback re-resolves the same session and user before linking.
+- OIDC account-link transactions have a one-time `identity_linked_at` completion marker. Identity insertion and the security event are committed together.
+- Successful login issues a host-only Secure/HttpOnly/SameSite=Lax cookie and redirects to the configured application origin.
+- Added `app.issue_oidc_session`, a restricted SECURITY DEFINER function that resolves only a pre-linked active identity, serializes against account status changes, inserts the session and appends authentication/session events atomically.
+- Added `authenticated_at` to sessions, backfilled from the original `created_at`. Session rotations preserve it.
+- Added `app.rotate_session`, a restricted SECURITY DEFINER function. The runtime role cannot set or reset `authenticated_at` directly; the function atomically revokes the predecessor, inserts the successor and appends the rotation event.
+- Updated `infra/ops/provision-identity-roles.sql` with the exact role ownership and function grants.
+- Added API unit tests for disabled OIDC, origin validation, cookie parsing, callback URL validation, key parsing, provider key stability, secure cookies and the 10-minute reauthentication window.
+- Extended PostgreSQL session integration coverage for OIDC session issuance and rotation timestamp preservation.
+
+## Required runtime configuration
+
+OIDC remains disabled unless both `UIMATE_OIDC_CALLBACK_URL` and `UIMATE_OIDC_PROTOCOL_KEY_HEX` are configured. `APP_ORIGIN` must also be valid. Each enabled institution configuration must contain exact issuer/endpoint/redirect values and a `client_secret_ref` of the form `env://UPPERCASE_SECRET_NAME`. The referenced secret must be injected into the API process by the deployment secret manager.
+
+No real University of Isfahan issuer, client ID, endpoints, redirect registration or client secret have been supplied. Do not invent them or enable OIDC against guessed values.
+
+## Outstanding before this phase can be considered complete
+
+1. Final-SHA CI, Security and PostgreSQL integration checks must pass.
+2. Add a full repository integration test for the OIDC account-link completion transaction.
+3. Add HTTP integration tests for login and account-link callbacks against a controlled/mock OIDC provider.
+4. Add abuse/rate limiting for public OIDC start and callback endpoints.
+5. Add operational SSO configuration validation and secret-rotation runbook.
+6. Decide and implement the initial account provisioning and recovery workflow. Current policy is fail-closed: no auto-provisioning and no email-based identity linking.
+7. Obtain and validate official institutional OIDC configuration before enabling the provider.
+8. No production deployment or beta is authorized by this branch.
+
+## Verification
+
+- Latest CI run: `53205237689` — pending at report creation.
+- Latest Security run: `53205237700` — in progress at report creation.
+- Do not mark this phase complete based on earlier commits. Verify the exact final branch SHA after all changes.
