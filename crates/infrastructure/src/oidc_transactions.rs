@@ -311,6 +311,8 @@ fn decrypt_protocol_secrets(
 #[allow(clippy::needless_pass_by_value)]
 fn storage_error(error: sqlx::Error) -> OidcTransactionError {
     tracing::error!(error = %error, "OIDC transaction persistence operation failed");
+    #[cfg(test)]
+    eprintln!("OIDC transaction test database error: {error:?}");
     OidcTransactionError
 }
 
