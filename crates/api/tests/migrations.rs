@@ -35,6 +35,12 @@ async fn migrations_apply_to_empty_postgres_database() {
         .await
         .expect("connect to test PostgreSQL");
 
+    let mut test_lock = pool.begin().await.expect("begin integration-test lock transaction");
+    sqlx::query("SELECT pg_advisory_xact_lock(741234, 20270101)")
+        .execute(&mut *test_lock)
+        .await
+        .expect("serialize PostgreSQL integration tests");
+
     let migrations_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
     let migrator = sqlx::migrate::Migrator::new(migrations_dir.as_path())
         .await
@@ -55,7 +61,8 @@ async fn migrations_apply_to_empty_postgres_database() {
     let schema_exists: bool = row.try_get("exists").expect("read schema existence");
     assert!(schema_exists, "the app schema should exist after migration");
 
-    pool.close().await;
+    test_lock.rollback().await.expect("release integration-test lock");
+
 }
 
 #[tokio::test]
@@ -65,10 +72,16 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .expect("DATABASE_URL must point to a disposable test database");
 
     let pool = PgPoolOptions::new()
-        .max_connections(1)
+        .max_connections(2)
         .connect(&database_url)
         .await
         .expect("connect to test PostgreSQL");
+
+    let mut test_lock = pool.begin().await.expect("begin integration-test lock transaction");
+    sqlx::query("SELECT pg_advisory_xact_lock(741234, 20270101)")
+        .execute(&mut *test_lock)
+        .await
+        .expect("serialize PostgreSQL integration tests");
 
     let migrations_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
     let migrator = sqlx::migrate::Migrator::new(migrations_dir.as_path())
@@ -404,7 +417,8 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .await
         .expect("rollback session privilege transaction");
 
-    pool.close().await;
+    test_lock.rollback().await.expect("release integration-test lock");
+
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -437,6 +451,12 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
         .connect(&database_url)
         .await
         .expect("connect to test PostgreSQL");
+
+    let mut test_lock = pool.begin().await.expect("begin integration-test lock transaction");
+    sqlx::query("SELECT pg_advisory_xact_lock(741234, 20270101)")
+        .execute(&mut *test_lock)
+        .await
+        .expect("serialize PostgreSQL integration tests");
 
     let migrations_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
     let migrator = sqlx::migrate::Migrator::new(migrations_dir.as_path())
@@ -709,13 +729,14 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
         .expect("issue challenge that will expire");
     let expired_secret = expired_challenge.secret().expose().to_owned();
     sqlx::query(
-        "UPDATE app.account_link_challenges SET expires_at = now() - interval '1 second' \
+        "UPDATE app.account_link_challenges SET expires_at = created_at + interval '1 millisecond' \
          WHERE user_id = $1 AND provider = 'github' AND consumed_at IS NULL",
     )
     .bind(user_c.as_uuid())
     .execute(&pool)
     .await
-    .expect("expire synthetic challenge");
+    .expect("set challenge expiry shortly after creation");
+    std::thread::sleep(std::time::Duration::from_millis(5));
     assert_eq!(
         link_service
             .complete(
@@ -907,5 +928,6 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
     security_pool.close().await;
     audit_pool.close().await;
     link_pool.close().await;
-    pool.close().await;
+    test_lock.rollback().await.expect("release integration-test lock");
+
 }
