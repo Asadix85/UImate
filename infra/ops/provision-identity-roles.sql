@@ -1,10 +1,14 @@
 -- Run with psql as the database owner/administrator.
--- Supply strong, unique secrets through psql variables; never commit them:
--- psql "$DATABASE_URL" -v runtime_password="$UIMATE_RUNTIME_PASSWORD" \
---   -v audit_writer_password="$UIMATE_AUDIT_WRITER_PASSWORD" \
---   -v security_operator_password="$UIMATE_SECURITY_OPERATOR_PASSWORD" \
---   -f infra/ops/provision-identity-roles.sql
+-- Inject three distinct strong secrets from your secret manager as environment
+-- variables. They are read with psql's getenv command, not exposed as CLI args:
+-- export UIMATE_RUNTIME_PASSWORD='...'
+-- export UIMATE_AUDIT_WRITER_PASSWORD='...'
+-- export UIMATE_SECURITY_OPERATOR_PASSWORD='...'
+-- psql "$DATABASE_URL" -f infra/ops/provision-identity-roles.sql
 \set ON_ERROR_STOP on
+\getenv runtime_password UIMATE_RUNTIME_PASSWORD
+\getenv audit_writer_password UIMATE_AUDIT_WRITER_PASSWORD
+\getenv security_operator_password UIMATE_SECURITY_OPERATOR_PASSWORD
 
 SELECT format(
     'CREATE ROLE uimate_runtime LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION',
@@ -29,9 +33,9 @@ SELECT format(
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_security_operator')
 \gexec
 
-SELECT format('ALTER ROLE uimate_runtime PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION', :'runtime_password') \gexec
-SELECT format('ALTER ROLE uimate_audit_writer PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', :'audit_writer_password') \gexec
-SELECT format('ALTER ROLE uimate_security_operator PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION BYPASSRLS', :'security_operator_password') \gexec
+SELECT format('ALTER ROLE uimate_runtime LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION', :'runtime_password') \gexec
+SELECT format('ALTER ROLE uimate_audit_writer LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', :'audit_writer_password') \gexec
+SELECT format('ALTER ROLE uimate_security_operator LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION BYPASSRLS', :'security_operator_password') \gexec
 
 -- Reset grants if this script is re-run; roles remain narrowly scoped.
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA app
