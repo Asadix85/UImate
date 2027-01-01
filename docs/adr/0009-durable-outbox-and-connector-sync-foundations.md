@@ -12,9 +12,9 @@ Security lifecycle events must not be lost when an API process exits, and academ
 
 1. Asynchronous security-event fan-out uses a transactional PostgreSQL outbox written in the same transaction as the business mutation. Existing privileged role mutations retain their direct append-only audit row in the same transaction; they are not routed through the asynchronous dispatcher.
 2. A dedicated worker claims outbox rows with short leases and PostgreSQL SKIP LOCKED. Expired leases can be reclaimed.
-3. Audit delivery is idempotent using a unique source-outbox identifier on audit rows. A crash after audit insertion but before outbox acknowledgement cannot create duplicate audit events.
+3. Audit delivery is idempotent using a unique source-outbox identifier and a separate INSERT-only receipt table. Receipt insertion and audit insertion commit in one transaction; a crash after commit but before outbox acknowledgement cannot create duplicate audit events.
 4. Retries use bounded exponential backoff and dead-letter exhausted events. Only stable error codes are persisted; raw database/provider errors are not stored in the outbox.
-5. Outbox worker and audit-writer connections are separate. The worker may read/update delivery-state columns only; the audit writer may append audit rows only.
+5. Outbox worker and audit-writer connections are separate. The worker may read/update delivery-state columns only; the audit writer may INSERT audit rows and delivery receipts but cannot read audit history. A separate enqueue-only job scheduler cannot claim jobs.
 6. Durable connector jobs use idempotency keys, bounded JSON payloads, leases, attempt limits and dead-letter states in PostgreSQL.
 7. Connector adapters implement a provider-neutral contract and return normalized records with opaque cursors. Connector credentials and raw provider payloads must never appear in Debug output or logs.
 8. User connector accounts, sync runs and checkpoints are user-owned and protected by forced RLS. Institution and connector configuration is server-managed.
