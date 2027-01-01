@@ -1,4 +1,4 @@
-use std::env;
+use std::{env, path::Path};
 
 use chrono::{Duration, Utc};
 use sqlx::{Row, postgres::PgPoolOptions};
@@ -17,7 +17,7 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         .expect("connect to disposable PostgreSQL test database");
 
     static MIGRATIONS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../migrations");
-    let migrator = sqlx::migrate::Migrator::new(MIGRATIONS_DIR)
+    let migrator = sqlx::migrate::Migrator::new(Path::new(MIGRATIONS_DIR))
         .await
         .expect("load repository migrations");
     migrator
