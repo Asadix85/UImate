@@ -56,11 +56,12 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .expect("load SQL migrations");
     migrator.run(&pool).await.expect("apply migrations");
 
-    let role_exists: bool =
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_rls_test')")
-            .fetch_one(&pool)
-            .await
-            .expect("check whether the RLS test role already exists");
+    let role_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_rls_test')",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("check whether the RLS test role already exists");
 
     if role_exists {
         sqlx::query("DROP OWNED BY uimate_rls_test")
