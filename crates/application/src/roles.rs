@@ -75,10 +75,10 @@ pub trait RoleQueryRepository: Send + Sync {
     ///
     /// # Errors
     /// Returns an error when persistence fails or an unknown role key is encountered.
-    fn active_roles<'a>(
-        &'a self,
+    fn active_roles(
+        &self,
         user_id: UserId,
-    ) -> impl Future<Output = Result<Vec<PrivilegedRole>, RoleRepositoryError>> + Send + 'a;
+    ) -> impl Future<Output = Result<Vec<PrivilegedRole>, RoleRepositoryError>> + Send + '_;
 }
 
 /// Reads the current user's active role assignments through the ordinary RLS pool.
