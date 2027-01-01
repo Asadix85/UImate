@@ -43,8 +43,14 @@ pub trait AccountLinkClock: Send + Sync {
 }
 
 /// Identity material returned only after a trusted provider verifier validates its proof.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct VerifiedProviderSubject(String);
+
+impl fmt::Debug for VerifiedProviderSubject {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("VerifiedProviderSubject([REDACTED])")
+    }
+}
 
 impl VerifiedProviderSubject {
     /// Creates a verified subject. Only trusted provider-verifier implementations
