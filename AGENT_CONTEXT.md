@@ -311,7 +311,7 @@ Implementation branch: `phase-2.2/account-linking-and-security`
 - Recovery codes are single-use and stored as hashes; sensitive security changes require step-up authentication.
 - Initial remembered-device session policy: 30-day absolute / 14-day idle, subject to pre-production review.
 - Transactional security-event outbox schema and worker are implemented on `phase-3.1/durable-security-events`.
-- Privileged role grant/revoke audit events now enter the outbox in the same transaction as the role mutation.
+- Privileged role grant/revoke retains direct same-transaction append-only audit writes. The outbox dispatcher is implemented and independently tested; session/passkey/OIDC/account-link event producers remain to be wired.
 - Outbox worker uses separate OUTBOX_DATABASE_URL and AUDIT_DATABASE_URL pools, SKIP LOCKED leases, idempotent audit insertion, bounded retry and dead-lettering.
 - Passkey, recovery-code, WebAuthn challenge and OIDC transaction/config persistence schema is added.
 - **Still incomplete:** WebAuthn cryptographic verifier/ceremonies, OIDC callback/JWT/JWKS verification, recovery use cases/rate limits, session middleware, public identity API, Telegram initData verification and audit outbox emission for all identity lifecycle events.
