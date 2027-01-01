@@ -1,6 +1,6 @@
 # Phase 4 kickoff — Connector and synchronization
 
-Branch: `phase-4/connector-and-sync-foundation` (to be cut from the reviewed Phase 3 implementation branch).
+Phase 4 foundations are included in stacked Draft PR [#7](https://github.com/Asadix85/UImate/pull/7), based on the Phase 3 implementation branch.
 
 ## Goal
 
@@ -13,19 +13,20 @@ University of Isfahan is the initial product target. Its public student communic
 ## Implemented foundations
 
 - PostgreSQL durable jobs table with idempotency keys, bounded JSON payloads, leases, attempts, retry scheduling and dead-letter states.
-- PostgreSQL job queue adapter with SKIP LOCKED claiming, lease-token ownership, stale-lease recovery and retry/dead-letter transitions.
+- Separate enqueue-only job scheduler and worker lease adapters with SKIP LOCKED claiming, lease-token ownership, stale-lease recovery and retry/dead-letter transitions.
 - Institution and connector configuration tables; client secrets must remain in a managed secret store.
-- User-owned connector account, sync run and checkpoint tables with forced RLS and composite ownership foreign keys.
+- User-owned connector accounts, sync runs, checkpoints and connector-record snapshots with forced RLS and composite ownership foreign keys.
 - Provider-neutral connector contract for courses, enrollments, assignments, announcements and schedules.
-- Bounded JSON cursors and record payloads; sensitive cursor, upstream account reference and record payload are redacted from Debug output.
+- Atomic sync repository commits record upserts, per-resource checkpoint advancement and run counters in one transaction. Per-account/resource advisory locks serialize concurrent page commits.
+- Bounded JSON cursors and record payloads; sensitive cursor, upstream account reference, job payload and record payload are redacted from Debug output.
 
 ## Remaining implementation sequence
 
 1. Verify the university LMS product and official/authorized integration surface using a synthetic institution account or vendor-provided sandbox.
 2. Implement one concrete adapter behind the connector contract. Keep authentication material in a secret manager; never store plaintext passwords or raw cookies.
-3. Implement transactional sync persistence: normalized record upsert, run counters and checkpoint advancement must commit atomically.
+3. [x] Implement transactional sync persistence: record upsert, run counters and checkpoint advancement commit atomically.
 4. Implement the worker handler registry and connector job processor. Handle rate limits, authentication expiry, transient errors and permanent failures separately.
-5. Add idempotency constraints for imported records and stable upstream identifiers.
+5. [x] Add idempotency constraints for imported records and stable upstream identifiers.
 6. Add synthetic fixtures for courses, enrollments, assignments, announcements and schedule changes.
 7. Prove worker restart, expired-lease recovery, duplicate job scheduling, partial sync, retry and checkpoint-resume behavior.
 8. Add user-visible freshness, re-authentication and sync-failure states in the shared frontend.
