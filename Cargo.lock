@@ -1718,6 +1718,10 @@ dependencies = [
 [[package]]
 name = "uimate-application"
 version = "0.1.0"
+dependencies = [
+ "chrono",
+ "uimate-domain",
+]
 
 [[package]]
 name = "uimate-domain"
@@ -1730,6 +1734,14 @@ dependencies = [
 [[package]]
 name = "uimate-infrastructure"
 version = "0.1.0"
+dependencies = [
+ "chrono",
+ "sqlx",
+ "tracing",
+ "uimate-application",
+ "uimate-domain",
+ "uuid",
+]
 
 [[package]]
 name = "unicode-bidi"
