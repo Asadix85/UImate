@@ -6,6 +6,13 @@ CREATE UNIQUE INDEX audit_events_source_outbox_unique
     ON app.audit_events(source_outbox_id)
     WHERE source_outbox_id IS NOT NULL;
 
+-- Receipt and audit insert commit atomically. The audit writer needs INSERT only;
+-- it never needs SELECT access to audit history or RLS bypass.
+CREATE TABLE app.audit_delivery_receipts (
+    source_outbox_id uuid PRIMARY KEY,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE app.security_event_outbox (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     event_type text NOT NULL
@@ -236,6 +243,6 @@ CREATE POLICY connector_records_update_self ON app.connector_records
     FOR UPDATE USING (user_id = app.current_user_id())
     WITH CHECK (user_id = app.current_user_id());
 
-REVOKE ALL ON app.security_event_outbox, app.durable_jobs, app.institutions,
+REVOKE ALL ON app.audit_delivery_receipts, app.security_event_outbox, app.durable_jobs, app.institutions,
     app.connector_configs, app.user_connector_accounts, app.sync_runs,
     app.sync_checkpoints, app.connector_records FROM PUBLIC;
