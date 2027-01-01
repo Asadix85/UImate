@@ -1349,3 +1349,165 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
         .await
         .expect("release sync integration-test lock");
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn security_outbox_uses_separate_worker_and_audit_writer_roles() {
+    let database_url = std::env::var("DATABASE_URL")
+        .expect("DATABASE_URL must point to a disposable test database");
+    let pool = PgPoolOptions::new()
+        .max_connections(8)
+        .connect(&database_url)
+        .await
+        .expect("connect to test PostgreSQL");
+    let mut test_lock = pool
+        .begin()
+        .await
+        .expect("begin outbox integration-test lock");
+    sqlx::query("SELECT pg_advisory_xact_lock(741234, 20270101)")
+        .execute(&mut *test_lock)
+        .await
+        .expect("serialize PostgreSQL integration tests");
+
+    let migrations_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
+    let migrator = sqlx::migrate::Migrator::new(migrations_dir.as_path())
+        .await
+        .expect("load SQL migrations");
+    migrator.run(&pool).await.expect("apply migrations");
+
+    for role_name in ["uimate_outbox_test_worker", "uimate_outbox_test_audit"] {
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
+                .bind(role_name)
+                .fetch_one(&pool)
+                .await
+                .expect("check outbox test role");
+        if exists {
+            sqlx::query("DROP OWNED BY uimate_outbox_test_worker")
+                .execute(&pool)
+                .await
+                .expect("drop old outbox worker grants");
+            sqlx::query("DROP OWNED BY uimate_outbox_test_audit")
+                .execute(&pool)
+                .await
+                .expect("drop old audit writer grants");
+            sqlx::query("DROP ROLE uimate_outbox_test_worker")
+                .execute(&pool)
+                .await
+                .expect("drop old outbox worker role");
+            sqlx::query("DROP ROLE uimate_outbox_test_audit")
+                .execute(&pool)
+                .await
+                .expect("drop old audit writer role");
+            break;
+        }
+    }
+
+    sqlx::query(
+        "CREATE ROLE uimate_outbox_test_worker LOGIN PASSWORD 'uimate_outbox_worker_pw' \
+         NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS",
+    )
+    .execute(&pool)
+    .await
+    .expect("create ordinary outbox worker role");
+    sqlx::query(
+        "CREATE ROLE uimate_outbox_test_audit LOGIN PASSWORD 'uimate_outbox_audit_pw' \
+         NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS",
+    )
+    .execute(&pool)
+    .await
+    .expect("create isolated audit writer role");
+    sqlx::query(
+        "GRANT USAGE ON SCHEMA app TO uimate_outbox_test_worker, uimate_outbox_test_audit",
+    )
+    .execute(&pool)
+    .await
+    .expect("grant outbox test schema usage");
+    sqlx::query("GRANT SELECT ON app.security_event_outbox TO uimate_outbox_test_worker")
+        .execute(&pool)
+        .await
+        .expect("grant outbox worker reads");
+    sqlx::query(
+        "GRANT UPDATE (available_at, attempts, locked_at, lease_token, delivered_at, \
+         dead_lettered_at, last_error_code) ON app.security_event_outbox \
+         TO uimate_outbox_test_worker",
+    )
+    .execute(&pool)
+    .await
+    .expect("grant outbox lease and delivery columns only");
+    sqlx::query("GRANT INSERT ON app.audit_events TO uimate_outbox_test_audit")
+        .execute(&pool)
+        .await
+        .expect("grant audit append only");
+
+    let actor = UserId::new();
+    sqlx::query("INSERT INTO app.users (id) VALUES ($1)")
+        .bind(actor.as_uuid())
+        .execute(&pool)
+        .await
+        .expect("create synthetic outbox actor");
+    let outbox_id: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO app.security_event_outbox \
+         (event_type, actor_user_id, target_type, target_id, outcome, metadata, dedupe_key) \
+         VALUES ('security.test.event', $1, 'test', 'synthetic-target', 'success', \
+                 '{}'::jsonb, $2) RETURNING id",
+    )
+    .bind(actor.as_uuid())
+    .bind(format!("outbox-test:{}", uuid::Uuid::new_v4()))
+    .fetch_one(&pool)
+    .await
+    .expect("insert synthetic outbox event");
+
+    let outbox_options = PgConnectOptions::from_str(&database_url)
+        .expect("parse outbox test URL")
+        .username("uimate_outbox_test_worker")
+        .password("uimate_outbox_worker_pw");
+    let audit_options = PgConnectOptions::from_str(&database_url)
+        .expect("parse audit test URL")
+        .username("uimate_outbox_test_audit")
+        .password("uimate_outbox_audit_pw");
+    let outbox_pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(outbox_options)
+        .await
+        .expect("connect with least-privilege outbox worker role");
+    let audit_pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(audit_options)
+        .await
+        .expect("connect with INSERT-only audit writer role");
+
+    let dispatcher = PgSecurityEventOutbox::new(outbox_pool.clone(), audit_pool.clone());
+    let first = dispatcher
+        .dispatch_once(8)
+        .await
+        .expect("dispatch synthetic security event");
+    assert_eq!(first.delivered, 1);
+    assert_eq!(first.failed, 0);
+    let second = dispatcher
+        .dispatch_once(8)
+        .await
+        .expect("verify idempotent second dispatch");
+    assert_eq!(second.delivered, 0);
+
+    let delivered_at: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
+        "SELECT delivered_at FROM app.security_event_outbox WHERE id = $1",
+    )
+    .bind(outbox_id)
+    .fetch_one(&pool)
+    .await
+    .expect("read outbox delivery state");
+    assert!(delivered_at.is_some());
+    let audit_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM app.audit_events WHERE source_outbox_id = $1",
+    )
+    .bind(outbox_id)
+    .fetch_one(&pool)
+    .await
+    .expect("verify idempotent audit insertion");
+    assert_eq!(audit_count, 1);
+
+    outbox_pool.close().await;
+    audit_pool.close().await;
+    test_lock.rollback().await.expect("release outbox test lock");
+}
