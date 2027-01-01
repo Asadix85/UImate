@@ -8,14 +8,14 @@
 
 ## Current repository status — 2027-01-02
 
-- The dependency chain PRs #1–#9 and #11–#14 has been merged into `main` in dependency order. PR #10 remains a separate planning-only branch and is not part of the authentication dependency chain.
-- Current `main` head after merging PR #14: `69a0b27c223ad818f25fb07db11a1a74e5d76e6d`.
+- The dependency chain PRs #1–#9 and #11–#15 has been merged into `main` in dependency order. PR #10 remains a separate planning-only branch and is not part of the authentication dependency chain.
+- Current `main` head after merging PR #15: `5d60b3a3233f33bd2120bc0c3dceadf827224945`.
 - No production deployment, real institutional credentials, beta, or live LMS connection has been authorized.
-- Active implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
-- Phase 3.6 adds public discoverable-passkey sign-in routes and a PostgreSQL transaction that verifies the assertion, updates the credential counter, consumes the challenge, creates a session and appends both security events atomically.
-- Discoverable sign-in is opportunistic only: the current registration ceremony does not require resident/discoverable credentials. The product must retain an institutional OIDC or account-identifier fallback; do not claim every existing authenticator can use usernameless sign-in.
-- The ordinary runtime DB-role script now grants the exact credential columns required for counter/state persistence.
-- Phase 3.6 is not verified complete until final-SHA CI, Security and dedicated PostgreSQL/API integration tests pass. The current implementation has not been merged.
+- Phase 3.6 PR #15 is merged. Its final implementation head `2d26253d05ca0f5b23f6154e06ee2db8f1f0914f` passed CI run `53201048550` and Security run `53201048544`.
+- Phase 3.6 provides public discoverable-passkey start/finish routes and atomically verifies the assertion, updates credential state, consumes the challenge, creates a session and appends both security events.
+- Discoverable sign-in is opportunistic only: the current registration ceremony does not require resident/discoverable credentials. Keep institutional OIDC or a separately designed account-identifier fallback; do not claim every authenticator supports usernameless sign-in.
+- The ordinary runtime DB-role script grants the credential columns required for counter/state persistence.
+- Phase 3.6 is merged but not release-complete: full transaction-path PostgreSQL tests, API integration tests, public-auth rate limiting, institutional OIDC, account provisioning/recovery and non-discoverable credential fallback remain open.
 
 ## 1. Mission
 
@@ -491,4 +491,15 @@ Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
 - [ ] Institutional OIDC sign-in, institution configuration/secret resolution, account provisioning/recovery policy and account-identifier fallback remain outstanding.
 - [ ] No real institution config, RP domain, secret manager or production database role provisioning has been supplied or configured.
 - No production authentication flow is declared ready; no deployment or beta is authorized.
+
+
+
+### Phase 3.6 verification and merge update — 2027-01-02
+
+- PR #15 `Phase 3.6: Discoverable passkey sign-in and atomic session issuance` was merged into `main` as merge commit `5d60b3a3233f33bd2120bc0c3dceadf827224945`.
+- Final PR head: `2d26253d05ca0f5b23f6154e06ee2db8f1f0914f`.
+- CI run `53201048550`: passed (Rust format, Clippy, workspace tests including PostgreSQL migrations/integration, frontend typecheck/build and pnpm audit).
+- Security run `53201048544`: passed (Gitleaks and cargo-audit).
+- Added PostgreSQL integration coverage for an unbound discoverable challenge, server-only ceremony state, and rejection of a malformed assertion without session issuance. This is not yet full end-to-end credential verification coverage.
+- Continue with institutional OIDC configuration/secret resolution and sign-in callback; do not invent University of Isfahan issuer/client values. Keep production login disabled until real config, policy and operational gates are supplied and verified.
 
