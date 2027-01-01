@@ -309,7 +309,10 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
     .fetch_one(&pool)
     .await
     .expect("check that session tokens are absent from outbox metadata");
-    assert_eq!(token_leaks, 0, "session tokens must never enter audit metadata");
+    assert_eq!(
+        token_leaks, 0,
+        "session tokens must never enter audit metadata"
+    );
 
     sqlx::query("UPDATE app.users SET status = 'suspended' WHERE id = $1")
         .bind(second_user_id.as_uuid())
