@@ -29,6 +29,10 @@ SELECT format(
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_security_operator')
 \gexec
 
+SELECT format('ALTER ROLE uimate_runtime PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION', :'runtime_password') \gexec
+SELECT format('ALTER ROLE uimate_audit_writer PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', :'audit_writer_password') \gexec
+SELECT format('ALTER ROLE uimate_security_operator PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION BYPASSRLS', :'security_operator_password') \gexec
+
 GRANT USAGE ON SCHEMA app TO uimate_runtime, uimate_audit_writer, uimate_security_operator;
 GRANT EXECUTE ON FUNCTION app.current_user_id() TO uimate_runtime;
 
