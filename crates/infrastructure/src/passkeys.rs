@@ -6,7 +6,7 @@
 
 #![forbid(unsafe_code)]
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use url::Url;
@@ -126,15 +126,9 @@ impl PasskeyProvider {
     ///
     /// # Errors
     /// Returns InvalidConfiguration for an unsafe origin or invalid RP settings.
-    pub fn new(
-        rp_id: &str,
-        origin: Url,
-        rp_name: &str,
-    ) -> Result<Self, PasskeyProviderError> {
-        let local_development = matches!(
-            origin.host_str(),
-            Some("localhost" | "127.0.0.1" | "[::1]")
-        );
+    pub fn new(rp_id: &str, origin: Url, rp_name: &str) -> Result<Self, PasskeyProviderError> {
+        let local_development =
+            matches!(origin.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
         if (origin.scheme() != "https" && !(origin.scheme() == "http" && local_development))
             || !origin.username().is_empty()
             || origin.password().is_some()
@@ -273,8 +267,8 @@ impl PasskeyProvider {
     pub fn credential_record(
         credential: &Passkey,
     ) -> Result<PasskeyCredentialRecord, PasskeyProviderError> {
-        let credential_data = serde_json::to_value(credential)
-            .map_err(|_| PasskeyProviderError::Serialization)?;
+        let credential_data =
+            serde_json::to_value(credential).map_err(|_| PasskeyProviderError::Serialization)?;
         let inner = credential_data
             .get("cred")
             .ok_or(PasskeyProviderError::Serialization)?;
