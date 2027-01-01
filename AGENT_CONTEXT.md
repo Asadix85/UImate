@@ -3,7 +3,7 @@
 > **Read this file first before making any change to this repository.**
 >
 > Last updated: 2027-01-01  
-> Status: Phase 2 — identity and tenant safety in progress  
+> Status: Phase 2 implementation complete; review and Phase 3 product decisions pending  
 > Product owner decisions in this file are authoritative unless superseded by a newer accepted ADR.
 
 ## 1. Mission
@@ -278,23 +278,36 @@ Before reporting completion:
 - [x] Rust cargo-audit and Gitleaks Security workflow passed on Phase 1 head `bd8c6d2165f91903a2ae4b8dc16eeb7a1989c543`.
 - [ ] Local Compose startup and browser-based visual/WCAG review remain deferred; no conformance claim is made.
 
-### Phase 2 — in progress (`phase-2/identity-and-tenant-safety`)
+### Phase 2 — implementation complete; review pending
 
-- CI at commit `f90b6d7cf0c75a2e8aec4fedf4492d5ae9cf1c0d` passed Rust formatting, Clippy, frontend build, migration tests and RLS negative tests; Cargo.lock was generated and committed by a one-time workflow step. The CI workflow has now been simplified to use the committed lockfile with `--locked`; its verification rerun is pending.
+Implementation branch: `phase-2.2/account-linking-and-security`
 
-- [x] Identity/tenancy glossary, schema proposal, ERD and security test plan drafted.
+- [x] Identity/tenancy glossary, schema, ERD and security test plan.
 - [x] ADR 0006 records identity separation, session hashing, Telegram verification constraints and RLS defense-in-depth.
-- [x] Implement identity schema migration and RLS policies.
-- [x] Add non-superuser cross-user isolation tests; CI proves cross-user denial, missing-context default deny, no self-grant/audit write, and session-expiry column restriction.
-- [x] Add typed user/session/external-identity IDs, provider-key validation, and user lifecycle authentication invariant in the domain crate.
-- [x] Implement provider-neutral session creation, atomic rotation, logout and revoke-all application use cases.
-- [x] Add PostgreSQL session persistence with transaction-local user context, active-user checks, SHA-256 token digests, and atomic predecessor/successor rotation.
-- [x] Add a secure opaque token issuer and production UTC clock adapter.
-- [x] Verify the session lifecycle slice in CI; add PostgreSQL integration coverage for a direct non-superuser runtime login, digest-only storage, cross-user denial, concurrent rotation, logout/revoke-all and suspended-user denial.
-- [ ] Implement account-link challenge creation/consumption and replay/concurrency tests.
-- CI at PR run `53154734183` passed Rust formatting, Clippy, migration/RLS tests, frozen frontend install/build and pnpm audit; Security run `53154734243` passed Gitleaks and cargo-audit.
-- Session lifecycle branch: `phase-2.1/session-lifecycle`; Draft PR [#4](https://github.com/Asadix85/UImate/pull/4). CI run [53158254757](https://github.com/Asadix85/UImate/actions/runs/53158254757) and Security run [53158254735](https://github.com/Asadix85/UImate/actions/runs/53158254735) passed.
-- Authentication provider, recovery, exact session lifetime and support access remain product-owner decisions. No sign-in method or production TTL has been selected.
+- [x] Identity schema migration, forced RLS policies and transaction-local user context.
+- [x] Non-superuser isolation tests prove owner-only reads, cross-user write denial, missing-context default deny, no self-admin grant and no ordinary audit write.
+- [x] Typed IDs, provider-key validation and user authentication lifecycle invariant.
+- [x] Session create, atomic rotation, logout and revoke-all use cases; PostgreSQL adapter stores token digests only.
+- [x] Account-link challenge issue/consume, expiry, supersession, replay denial, cross-user denial and provider-subject uniqueness handling.
+- [x] External identity link/unlink use cases; last external identity removal is conservatively blocked pending the approved sign-in model.
+- [x] User-scoped active role lookup through the ordinary RLS runtime pool.
+- [x] Privileged role grant/revoke use cases through a dedicated security-operator pool; active-admin authorization, self-modification denial, inactive-target denial, same-transaction audit and concurrent admin-revocation protection.
+- [x] Dedicated INSERT-only audit writer; metadata JSON validation, sensitive-key rejection and Debug redaction.
+- [x] Least-privilege DB role provisioning and first-admin bootstrap scripts documented.
+- [x] ADR 0007, privileged DB-role guide, updated security test plan and Phase 3 kickoff plan.
+- Latest focused CI [53164973006](https://github.com/Asadix85/UImate/actions/runs/53164973006) passed formatting, Clippy, Rust tests, PostgreSQL migration/RLS/account-link/audit/role integration, frontend build and pnpm audit.
+- Latest Security [53164973011](https://github.com/Asadix85/UImate/actions/runs/53164973011) passed Gitleaks and cargo-audit.
+- Draft PR [#5](https://github.com/Asadix85/UImate/pull/5) contains the Phase 2.2 account-linking and security slice; parent session PR [#4](https://github.com/Asadix85/UImate/pull/4) is still Draft. No PR has been merged.
+- Production DB roles/secrets and psql scripts have not been deployed or run against managed staging/production.
+- Concrete Telegram signature/initData verification is not implemented; tests use a synthetic provider verifier.
+- Session/account-link audit event delivery is not yet wired. A transactional audit outbox/dispatcher is a Phase 3 prerequisite before production auth rollout.
+- Identity HTTP endpoints remain deferred until primary sign-in, recovery, session policy, first institution and Telegram's role are approved.
+
+### Phase 3 — kickoff prepared, implementation gated
+
+- Kickoff plan: `docs/PHASE_3_KICKOFF.md`.
+- Branch is to be cut from the reviewed Phase 2.2 head only; do not start authentication endpoint implementation until product decisions are recorded in ADRs.
+- First Phase 3 work: approve primary-auth/recovery/session/institution decisions, add transactional audit outbox/dispatcher, then implement selected server-side authentication and concrete provider verifiers.
 
 ## 13. Authoritative project documents
 
@@ -305,7 +318,9 @@ Before reporting completion:
 - Security plans and threat models: `docs/security/`
 - Domain glossary, ERD, identity and tenancy model: `docs/domain/`
 - Phase 1 verification: `docs/PHASE_1_FOUNDATION_REPORT.md`
-- Phase 2 plan: `docs/PHASE_2_PLAN.md`
+- Phase 2 plan and progress: `docs/PHASE_2_PLAN.md`, `docs/PHASE_2_PROGRESS_REPORT.md`
+- Phase 3 kickoff: `docs/PHASE_3_KICKOFF.md`
+- Privileged DB roles: `docs/security/PHASE_2_PRIVILEGED_DB_ROLES.md`
 - UX journeys and design system: `docs/ux/`
 
 If this file conflicts with an accepted ADR, the ADR controls the specific decision and this file must be updated in the same change.

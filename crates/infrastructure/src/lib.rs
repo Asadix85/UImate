@@ -5,5 +5,11 @@
 
 #![forbid(unsafe_code)]
 
+/// PostgreSQL-backed account-link repository and secure challenge issuer.
+pub mod account_links;
+/// Dedicated append-only PostgreSQL audit writer.
+pub mod audit;
+/// Dedicated privileged PostgreSQL role-management adapter.
+pub mod roles;
 /// PostgreSQL-backed session lifecycle adapter and secure token issuer.
 pub mod sessions;
