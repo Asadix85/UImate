@@ -55,6 +55,7 @@ impl std::fmt::Debug for OidcTransactionGrant {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("OidcTransactionGrant")
+            .field("id", &self.id)
             .field("sso_config_id", &self.sso_config_id)
             .field("user_id", &self.user_id)
             .field("pkce_verifier", &"[REDACTED]")
