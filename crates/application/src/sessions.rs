@@ -382,8 +382,7 @@ mod tests {
             _device_label: Option<&'a str>,
         ) -> impl std::future::Future<Output = Result<Option<SessionId>, SessionRepositoryError>>
         + Send
-        + 'a
-        {
+        + 'a {
             async move {
                 let mut sessions = self.0.lock().expect("memory lock");
                 let Some(current) = sessions.iter_mut().find(|session| {
