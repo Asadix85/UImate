@@ -987,13 +987,14 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
             .is_err(),
         "security operator must not have access to session secrets or records"
     );
-    let outbox_count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM app.security_event_outbox",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("count pending security audit events");
-    assert_eq!(outbox_count, 3, "successful privileged role changes must enqueue audit events");
+    let outbox_count: i64 = sqlx::query_scalar("SELECT count(*) FROM app.security_event_outbox")
+        .fetch_one(&pool)
+        .await
+        .expect("count pending security audit events");
+    assert_eq!(
+        outbox_count, 3,
+        "successful privileged role changes must enqueue audit events"
+    );
 
     let outbox_dispatcher = PgSecurityEventOutbox::new(pool.clone(), audit_pool.clone());
     let dispatched = outbox_dispatcher
