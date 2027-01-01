@@ -100,7 +100,7 @@ impl std::error::Error for PasskeyAuthConfigError {}
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct FinishAuthenticationRequest {
     /// Opaque server-side challenge identifier.
-    pub challenge_id: Uuid,
+    pub challenge_id: String,
     /// Browser WebAuthn assertion response.
     pub response: Value,
 }
@@ -169,7 +169,7 @@ pub async fn start_authentication(
     {
         Ok(grant) => {
             let body = AuthenticationStartResponse {
-                challenge_id: grant.challenge_id(),
+                challenge_id: grant.challenge_id().to_string(),
                 public_key: grant.response().clone(),
             };
             let mut response = (StatusCode::OK, Json(body)).into_response();
@@ -212,13 +212,16 @@ pub async fn finish_authentication(
         return failure(StatusCode::SERVICE_UNAVAILABLE, "passkey_unavailable");
     };
 
+    let Ok(challenge_id) = Uuid::parse_str(&request.challenge_id) else {
+        return failure(StatusCode::UNAUTHORIZED, "authentication_failed");
+    };
     let token = UuidSessionTokenIssuer.issue();
     let expires_at = Utc::now() + Duration::days(30);
     match state
         .repository
         .finish_discoverable_authentication(
             provider,
-            request.challenge_id,
+            challenge_id,
             &request.response,
             token.expose(),
             expires_at,
