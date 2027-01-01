@@ -58,6 +58,38 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  commit-lockfiles:
+    name: Commit verified dependency lockfiles
+    if: github.event_name == 'push' && github.ref == 'refs/heads/phase-1/foundation'
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Download lockfile artifacts from this run
+        uses: actions/download-artifact@v4
+        with:
+          path: /tmp/uimate-lockfiles
+      - name: Commit lockfiles to the phase branch
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          cp /tmp/uimate-lockfiles/phase-1-cargo-lockfile/Cargo.lock Cargo.lock
+          cp /tmp/uimate-lockfiles/phase-1-pnpm-lockfile/pnpm-lock.yaml pnpm-lock.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Cargo.lock pnpm-lock.yaml
+          if git diff --cached --quiet; then
+            echo "Lockfiles already match the generated dependency graph."
+            exit 0
+          fi
+          git commit -m "build: add verified dependency lockfiles"
+          git push origin "HEAD:${BRANCH_NAME}"
+
   frontend:
     name: Frontend typecheck and production build
     runs-on: ubuntu-latest
