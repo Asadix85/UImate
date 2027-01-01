@@ -658,21 +658,6 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
             .expect("link second provider"),
         CompleteLinkOutcome::Linked(_)
     ));
-    assert!(matches!(
-        link_service
-            .unlink(user_a, &telegram)
-            .await
-            .expect("unlink first identity"),
-        UnlinkOutcome::Unlinked(_)
-    ));
-    assert_eq!(
-        link_service
-            .unlink(user_a, &google)
-            .await
-            .expect("protect final identity"),
-        UnlinkOutcome::LastExternalIdentity,
-    );
-
     let duplicate_challenge = link_service
         .create_challenge(user_b, &telegram)
         .await
@@ -689,6 +674,21 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
             .await
             .expect("duplicate provider identity is handled"),
         CompleteLinkOutcome::IdentityAlreadyLinked,
+    );
+
+    assert!(matches!(
+        link_service
+            .unlink(user_a, &telegram)
+            .await
+            .expect("unlink first identity"),
+        UnlinkOutcome::Unlinked(_)
+    ));
+    assert_eq!(
+        link_service
+            .unlink(user_a, &google)
+            .await
+            .expect("protect final identity"),
+        UnlinkOutcome::LastExternalIdentity,
     );
 
     let expired_challenge = link_service
