@@ -8,6 +8,7 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use uimate_application::{
+    academic::{AcademicEventDraft, AcademicEventType, ManualTaskDraft, TaskPriority},
     account_links::{
         AccountLinkService, CompleteLinkOutcome, LinkChallengePolicy, ProviderProofVerifier,
         ProviderVerificationError, UnlinkOutcome, VerifiedProviderSubject,
@@ -19,6 +20,7 @@ use uimate_application::{
 };
 use uimate_domain::{ProviderKey, UserId};
 use uimate_infrastructure::{
+    academic::PgAcademicRepository,
     account_links::{PgAccountLinkRepository, SystemAccountLinkClock, UuidLinkChallengeIssuer},
     audit::PgAuditWriter,
     jobs::{PgDurableJobQueue, PgDurableJobScheduler},
@@ -1184,6 +1186,18 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
     .execute(&pool)
     .await
     .expect("grant user-scoped sync operations");
+    sqlx::query(
+        "GRANT SELECT, INSERT, UPDATE ON app.academic_courses, app.academic_assignments, \
+         app.manual_tasks, app.academic_announcements, app.academic_events \
+         TO uimate_sync_test",
+    )
+    .execute(&pool)
+    .await
+    .expect("grant user-scoped academic operations");
+    sqlx::query("GRANT INSERT ON app.academic_change_events TO uimate_sync_test")
+        .execute(&pool)
+        .await
+        .expect("grant academic change-feed append");
 
     let user_a = UserId::new();
     let user_b = UserId::new();
@@ -1307,6 +1321,79 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
     .expect("count idempotent connector records");
     assert_eq!(record_count, 1);
 
+    let course_id: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO app.academic_courses \
+         (user_id, connector_account_id, source_external_id, course_code, title) \
+         VALUES ($1, $2, 'course-101', 'CE101', 'Synthetic Algorithms') RETURNING id",
+    )
+    .bind(user_a.as_uuid())
+    .bind(account_a)
+    .fetch_one(&pool)
+    .await
+    .expect("create synthetic academic course");
+
+    let academic = PgAcademicRepository::new(sync_pool.clone());
+    let task = ManualTaskDraft::new(
+        "Review algorithm notes",
+        Some("Prepare for the next class".to_owned()),
+        Some(uimate_application::academic::CourseId::from_uuid(course_id)),
+        None,
+        TaskPriority::High,
+    )
+    .expect("validate manual task");
+    let task_id = academic
+        .create_manual_task(user_a, &task)
+        .await
+        .expect("create user-owned manual task");
+    assert!(
+        academic
+            .complete_manual_task(user_a, task_id)
+            .await
+            .expect("complete manual task")
+    );
+    assert!(
+        !academic
+            .complete_manual_task(user_a, task_id)
+            .await
+            .expect("completion is idempotent")
+    );
+
+    let event_start = chrono::Utc::now();
+    let event = AcademicEventDraft::new(
+        "Study group",
+        None,
+        Some(uimate_application::academic::CourseId::from_uuid(course_id)),
+        AcademicEventType::Personal,
+        event_start,
+        Some(event_start + chrono::Duration::hours(1)),
+        false,
+        Some("Library".to_owned()),
+    )
+    .expect("validate manual event");
+    academic
+        .create_manual_event(user_a, &event)
+        .await
+        .expect("create user-owned calendar event");
+    let feed = academic
+        .dashboard_feed(
+            user_a,
+            event_start - chrono::Duration::hours(1),
+            event_start + chrono::Duration::hours(2),
+            50,
+        )
+        .await
+        .expect("load unified academic feed");
+    assert!(feed.iter().any(|item| item.item_type == "manual_task"));
+    assert!(feed.iter().any(|item| item.item_type == "event"));
+    assert_eq!(
+        academic
+            .list_courses(user_a)
+            .await
+            .expect("list own courses")
+            .len(),
+        1
+    );
+
     let mut user_scope = sync_pool
         .begin()
         .await
@@ -1323,6 +1410,14 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
             .await
             .expect("query user B records under user A context");
     assert_eq!(cross_user_count, 0);
+    let hidden_academic_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM app.academic_courses WHERE user_id = $1")
+            .bind(user_b.as_uuid())
+            .fetch_one(&mut *user_scope)
+            .await
+            .expect("query another user's academic courses");
+    assert_eq!(hidden_academic_count, 0);
+
     let cross_user_insert = sqlx::query(
         "INSERT INTO app.connector_records \
          (user_id, connector_account_id, resource_type, external_id, payload) \
@@ -1339,7 +1434,30 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
     user_scope
         .rollback()
         .await
-        .expect("rollback user-scoped test transaction");
+        .expect("rollback user-scoped connector transaction");
+
+    let mut task_scope = sync_pool
+        .begin()
+        .await
+        .expect("begin user-scoped academic write");
+    sqlx::query("SELECT set_config('app.user_id', $1, true)")
+        .bind(user_a.as_uuid().to_string())
+        .execute(&mut *task_scope)
+        .await
+        .expect("set user A academic context");
+    let cross_user_task =
+        sqlx::query("INSERT INTO app.manual_tasks (user_id, title) VALUES ($1, 'forged task')")
+            .bind(user_b.as_uuid())
+            .execute(&mut *task_scope)
+            .await;
+    assert!(
+        cross_user_task.is_err(),
+        "cross-user academic task writes must be denied"
+    );
+    task_scope
+        .rollback()
+        .await
+        .expect("rollback user-scoped academic transaction");
 
     sync_pool.close().await;
     test_lock

@@ -5,6 +5,8 @@
 
 #![forbid(unsafe_code)]
 
+/// User-scoped academic courses, tasks, calendar and feed repository.
+pub mod academic;
 /// PostgreSQL-backed account-link repository and secure challenge issuer.
 pub mod account_links;
 /// Dedicated append-only PostgreSQL audit writer.

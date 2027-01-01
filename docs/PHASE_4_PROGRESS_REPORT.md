@@ -19,6 +19,8 @@ Stacked PR: [#7](https://github.com/Asadix85/UImate/pull/7)
 - Stable upstream identity uniqueness makes replayed records idempotent.
 - Integration test covers first import, replay as unchanged, checkpoint completion, successful run state and cross-user read/write denial.
 - Integration test covers job deduplication, claim ownership, completion and dead-lettering.
+- Academic core foundations now project courses, assignments, announcements and calendar events into user-owned tables; manual tasks and manual events use validated inputs and append a change-feed entry atomically.
+- Phase 5 RLS integration checks verify that academic course reads and manual-task writes cannot cross user boundaries.
 
 ## First institution target
 

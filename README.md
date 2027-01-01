@@ -19,6 +19,9 @@ UImate brings courses, assignments, deadlines, calendars, university information
 - [Phase 1 verification report](docs/PHASE_1_FOUNDATION_REPORT.md)
 - [Phase 2 plan](docs/PHASE_2_PLAN.md)
 - [Domain model and identity boundaries](docs/domain/README.md)
+- [Phase 4 progress](docs/PHASE_4_PROGRESS_REPORT.md)
+- [Phase 5 academic core progress](docs/PHASE_5_PROGRESS_REPORT.md)
+- [Canonical academic core ADR](docs/adr/0010-academic-core-projections.md)
 
 ## Approved direction
 
@@ -41,4 +44,4 @@ UImate starts with an empty PostgreSQL database. Existing users must establish a
 
 ## Project status
 
-**Phase 1 — complete. Phase 2 — implementation complete, review/merge pending. Phase 3 — durable security outbox and auth persistence foundations implemented; cryptographic authentication still in progress. Phase 4 — durable job queue and sync foundations implemented; first live LMS adapter remains pending.** No production deployment, live LMS connection or legacy system changes are authorized.
+**Phase 1 — complete. Phase 2 — implementation complete, review/merge pending. Phase 3 — durable security outbox and auth persistence foundations implemented; cryptographic authentication remains pending. Phase 4 — durable queue and sync foundations implemented; authorized LMS adapter remains pending. Phase 5 — academic core persistence and validated manual task/calendar flows implemented; authenticated API and frontend journeys remain pending.** No production deployment, live LMS connection or legacy system changes are authorized.

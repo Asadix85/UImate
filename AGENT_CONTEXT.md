@@ -325,9 +325,22 @@ Implementation branch: `phase-2.2/account-linking-and-security`
 - Provider-neutral LMS connector contract covers courses, enrollments, assignments, announcements and schedules.
 - Sync repository atomically upserts records, advances checkpoints and updates run counters; per-resource advisory locks and uniqueness protect replay.
 - First institution target: University of Isfahan LMS at `https://lms.ui.ac.ir`. The platform/vendor, official API and authentication contract are not verified; do not assume Moodle or use undocumented/private endpoints.
-- **Still incomplete:** concrete authorized LMS adapter, worker handler registry/job processor, synthetic vendor fixtures, live end-to-end sync and operational runbooks.
+- **Still incomplete:** concrete authorized LMS adapter, worker handler registry/job processor, live end-to-end sync and operational runbooks. No vendor or API is assumed without official confirmation.
 - Phase 3/4 implementation branch: `phase-3.1/durable-security-events`; stacked Draft PR [#7](https://github.com/Asadix85/UImate/pull/7).
+- Durable job queue, connector contracts and atomic sync persistence have PostgreSQL integration coverage. The concrete connector worker remains gated on an authorized provider adapter and secure credential source.
 - Future implementation choices should optimize security, usability, accessibility, maintainability and operating cost; ask the product owner only for genuine business/institution-specific constraints.
+
+### Phase 5 — academic core foundations in progress
+
+- Added canonical user-owned projections for courses, imported assignments, announcements and calendar events.
+- Added manual tasks and user-created calendar events with validated application inputs.
+- Added a unified chronological dashboard feed across assignments, manual tasks, events and announcements.
+- Manual task/event creation and completion append change-feed events in the same transaction.
+- All academic tables use forced RLS, transaction-local user context and composite ownership foreign keys for linked courses/accounts.
+- Added synthetic PostgreSQL integration coverage for course listing, manual task creation/completion, calendar creation, feed composition and cross-user read/write denial.
+- **Still incomplete:** imported-record projection from connector snapshots, authenticated HTTP endpoints, pagination/filter APIs, frontend academic journeys and browser accessibility tests. Those remain gated on completion of Phase 3 authentication/session middleware.
+- Phase 4/5 implementation branch: `phase-4.1/worker-and-academic-core`; stacked Draft PR to follow.
+- Do not claim a live university sync: no authorized vendor/API contract or real LMS account has been verified.
 
 ## 13. Authoritative project documents
 
@@ -341,7 +354,9 @@ Implementation branch: `phase-2.2/account-linking-and-security`
 - Phase 2 plan and progress: `docs/PHASE_2_PLAN.md`, `docs/PHASE_2_PROGRESS_REPORT.md`
 - Phase 3 kickoff/progress: `docs/PHASE_3_KICKOFF.md`, `docs/PHASE_3_PROGRESS_REPORT.md`
 - Phase 4 kickoff/progress: `docs/PHASE_4_KICKOFF.md`, `docs/PHASE_4_PROGRESS_REPORT.md`
+- Phase 5 progress: `docs/PHASE_5_PROGRESS_REPORT.md`
 - Durable outbox/connector foundations: `docs/adr/0009-durable-outbox-and-connector-sync-foundations.md`
+- Canonical academic projections: `docs/adr/0010-academic-core-projections.md`
 - Accepted authentication decision: `docs/adr/0008-passkey-first-and-institutional-sso.md`
 - Privileged DB roles: `docs/security/PHASE_2_PRIVILEGED_DB_ROLES.md`
 - UX journeys and design system: `docs/ux/`

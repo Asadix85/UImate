@@ -46,7 +46,8 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Run tests
-        run: cargo test --locked --workspace
+        # PostgreSQL integration tests share one disposable database and migration ledger.
+        run: cargo test --locked --workspace -- --test-threads=1
 
   frontend:
     name: Frontend typecheck and production build
