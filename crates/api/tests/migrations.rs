@@ -1375,7 +1375,18 @@ async fn security_outbox_uses_separate_worker_and_audit_writer_roles() {
         .expect("load SQL migrations");
     migrator.run(&pool).await.expect("apply migrations");
 
-    for role_name in ["uimate_outbox_test_worker", "uimate_outbox_test_audit"] {
+    for (role_name, drop_owned, drop_role) in [
+        (
+            "uimate_outbox_test_worker",
+            "DROP OWNED BY uimate_outbox_test_worker",
+            "DROP ROLE uimate_outbox_test_worker",
+        ),
+        (
+            "uimate_outbox_test_audit",
+            "DROP OWNED BY uimate_outbox_test_audit",
+            "DROP ROLE uimate_outbox_test_audit",
+        ),
+    ] {
         let exists: bool =
             sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
                 .bind(role_name)
@@ -1383,23 +1394,14 @@ async fn security_outbox_uses_separate_worker_and_audit_writer_roles() {
                 .await
                 .expect("check outbox test role");
         if exists {
-            sqlx::query("DROP OWNED BY uimate_outbox_test_worker")
+            sqlx::query(drop_owned)
                 .execute(&pool)
                 .await
-                .expect("drop old outbox worker grants");
-            sqlx::query("DROP OWNED BY uimate_outbox_test_audit")
+                .expect("drop old outbox test grants");
+            sqlx::query(drop_role)
                 .execute(&pool)
                 .await
-                .expect("drop old audit writer grants");
-            sqlx::query("DROP ROLE uimate_outbox_test_worker")
-                .execute(&pool)
-                .await
-                .expect("drop old outbox worker role");
-            sqlx::query("DROP ROLE uimate_outbox_test_audit")
-                .execute(&pool)
-                .await
-                .expect("drop old audit writer role");
-            break;
+                .expect("drop old outbox test role");
         }
     }
 
