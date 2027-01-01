@@ -20,8 +20,7 @@ use serde_json::Value;
 use sqlx::PgPool;
 use uimate_application::sessions::SessionTokenIssuer;
 use uimate_infrastructure::{
-    passkey_repository::PgPasskeyRepository,
-    passkeys::PasskeyProvider,
+    passkey_repository::PgPasskeyRepository, passkeys::PasskeyProvider,
     sessions::UuidSessionTokenIssuer,
 };
 use url::Url;
@@ -71,7 +70,8 @@ impl PasskeyAuthState {
         let expected_origin = app_origin
             .map(|value| normalize_origin(value).ok_or(PasskeyAuthConfigError))
             .transpose()?;
-        if let (Some(provider), Some(expected)) = (provider.as_deref(), expected_origin.as_deref()) {
+        if let (Some(provider), Some(expected)) = (provider.as_deref(), expected_origin.as_deref())
+        {
             if provider.origin().origin().ascii_serialization() != expected {
                 return Err(PasskeyAuthConfigError);
             }
