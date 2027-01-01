@@ -238,9 +238,8 @@ pub async fn start_link(
         return failure(StatusCode::UNAUTHORIZED, "unauthenticated");
     };
     let sessions = PgSessionRepository::new(state.pool.clone());
-    let principal = match sessions.resolve_session(&token).await {
-        Ok(Some(principal)) => principal,
-        _ => return failure(StatusCode::UNAUTHORIZED, "unauthenticated"),
+    let Ok(Some(principal)) = sessions.resolve_session(&token).await else {
+        return failure(StatusCode::UNAUTHORIZED, "unauthenticated");
     };
     if !is_recent_authentication(principal.authenticated_at()) {
         return failure(StatusCode::FORBIDDEN, "reauthentication_required");
@@ -300,6 +299,9 @@ pub async fn start_link(
         (status = 503, description = "OIDC sign-in is unavailable", body = OidcAuthErrorResponse)
     )
 )]
+// Keep state consumption, provider verification, optional account linking and session
+// issuance in one auditable callback flow; each branch is security-sensitive.
+#[allow(clippy::too_many_lines)]
 pub async fn callback(
     State(state): State<OidcAuthState>,
     Query(query): Query<OidcCallbackQuery>,
@@ -318,9 +320,8 @@ pub async fn callback(
         return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected");
     }
 
-    let grant = match transactions.consume(state_value, callback_url).await {
-        Ok(Some(grant)) => grant,
-        _ => return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected"),
+    let Ok(Some(grant)) = transactions.consume(state_value, callback_url).await else {
+        return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected");
     };
     if query.error.is_some() {
         return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected");
@@ -332,20 +333,17 @@ pub async fn callback(
         return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected");
     }
 
-    let config = match configs.by_id(grant.sso_config_id).await {
-        Ok(Some(config)) => config,
-        _ => return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable"),
+    let Ok(Some(config)) = configs.by_id(grant.sso_config_id).await else {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
     };
-    let provider = match build_provider(&config, callback_url).await {
-        Ok(provider) => provider,
-        Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable"),
+    let Ok(provider) = build_provider(&config, callback_url).await else {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
     };
-    let identity = match provider
+    let Ok(identity) = provider
         .complete_authorization(code, grant.pkce_verifier(), grant.nonce())
         .await
-    {
-        Ok(identity) => identity,
-        Err(_) => return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected"),
+    else {
+        return failure(StatusCode::UNAUTHORIZED, "oidc_callback_rejected");
     };
 
     let provider_key = provider_key_for_issuer(identity.issuer());
@@ -444,7 +442,7 @@ fn decode_protocol_key(value: &str) -> Option<[u8; 32]> {
         return None;
     }
     let mut key = [0_u8; 32];
-    for (index, pair) in value.as_bytes().chunks_exact(2).enumerate() {
+    for (index, pair) in value.as_bytes().array_chunks::<2>().enumerate() {
         let high = (pair[0] as char).to_digit(16)?;
         let low = (pair[1] as char).to_digit(16)?;
         key[index] = u8::try_from(high * 16 + low).ok()?;
