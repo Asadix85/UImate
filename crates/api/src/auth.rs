@@ -160,6 +160,22 @@ async fn require_session(
         }
     };
 
+    match state
+        .repository
+        .touch_session(principal.id(), principal.user_id())
+        .await
+    {
+        Ok(true) => {}
+        Ok(false) => return error(StatusCode::UNAUTHORIZED, "unauthenticated"),
+        Err(_) => {
+            tracing::error!("session activity update failed");
+            return error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "authentication_unavailable",
+            );
+        }
+    }
+
     request
         .extensions_mut()
         .insert(AuthenticatedSession { principal, token });
