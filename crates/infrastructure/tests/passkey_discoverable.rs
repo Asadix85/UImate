@@ -7,10 +7,7 @@ use serde_json::json;
 use sqlx::{Row, postgres::PgPoolOptions};
 use url::Url;
 use uuid::Uuid;
-use uimate_infrastructure::{
-    passkey_repository::PgPasskeyRepository,
-    passkeys::PasskeyProvider,
-};
+use uimate_infrastructure::{passkey_repository::PgPasskeyRepository, passkeys::PasskeyProvider};
 
 static MIGRATIONS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../migrations");
 
@@ -62,7 +59,10 @@ async fn discoverable_challenge_is_unbound_and_server_state_is_not_returned() {
     assert_eq!(row.get::<String, _>("ceremony"), "authentication");
     assert!(row.get::<serde_json::Value, _>("state_payload").is_object());
     assert!(row.get::<chrono::DateTime<Utc>, _>("expires_at") <= expires_at);
-    assert_eq!(row.get::<Option<chrono::DateTime<Utc>>, _>("consumed_at"), None);
+    assert_eq!(
+        row.get::<Option<chrono::DateTime<Utc>>, _>("consumed_at"),
+        None
+    );
 
     // A malformed assertion cannot be used to mint a session. The repository
     // rejects it before trusting a user handle or looking up a credential.
