@@ -1,0 +1,40 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Rust
+/target/
+**/target/
+Cargo.lock.tmp
+
+# Node / pnpm
+node_modules/
+.pnpm-store/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Local databases and runtime state
+*.sqlite
+*.sqlite3
+*.db
+*.log
+.tmp/
+.cache/
+
+# Test artifacts
+playwright-report/
+test-results/
