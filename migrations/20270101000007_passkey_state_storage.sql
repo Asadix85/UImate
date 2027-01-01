@@ -16,11 +16,3 @@ ALTER TABLE app.passkey_credentials
             AND octet_length(credential_data::text) <= 32768
         );
 
--- The complete, versioned webauthn-rs credential is the verification source of truth.
--- Remove duplicate projections that could drift from the cryptographic credential.
-ALTER TABLE app.passkey_credentials
-    DROP COLUMN public_key_cose,
-    DROP COLUMN sign_count,
-    DROP COLUMN transports,
-    DROP COLUMN backup_eligible,
-    DROP COLUMN backup_state;
