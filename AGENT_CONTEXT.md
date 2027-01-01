@@ -494,6 +494,24 @@ Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
 
 
 
+
+### Phase 3.7 active implementation — 2027-01-02
+
+- Active branch: `phase-3.7/institutional-oidc-sign-in`.
+- Progress report: `docs/PHASE_3_7_PROGRESS_REPORT.md`.
+- This branch implements institution-configured OIDC sign-in for pre-linked identities and authenticated OIDC account linking; it deliberately does not auto-provision accounts or link by email.
+- OIDC client secrets are resolved only through server-side `env://VARIABLE_NAME` references. Runtime config requires `UIMATE_OIDC_CALLBACK_URL`, `UIMATE_OIDC_PROTOCOL_KEY_HEX`, and valid `APP_ORIGIN`. No University of Isfahan issuer/client credentials have been supplied; do not guess or enable a provider.
+- Discovery metadata is pinned to the exact authorization, token and JWKS endpoint URLs stored in the enabled institution SSO config. Current audience policy accepts exactly the registered client ID.
+- Account linking requires exact Origin, a valid current session, recent authentication (10 minutes), and the same session/user on callback. The transaction is one-time via `identity_linked_at`.
+- Migration `20270101000010_oidc_session_issuance.sql` adds atomic OIDC session issuance, status-transition serialization and one-enabled-SSO-config-per-institution constraint.
+- Migration `20270101000011_session_authentication_time.sql` adds `authenticated_at`, backfilled from `created_at`; session resolver returns it.
+- Migration `20270101000012_atomic_session_rotation.sql` adds restricted atomic rotation that preserves `authenticated_at`. The runtime role cannot set this timestamp directly.
+- `app.issue_oidc_session` and `app.rotate_session` are owned by `uimate_auth_lookup`; runtime access is EXECUTE-only. The auth lookup role has only the specific SELECT/INSERT/UPDATE privileges required by these definer functions.
+- The PostgreSQL session integration test now covers OIDC session issuance, RLS non-enumeration, inactive/unlinked rejection, and rotation preserving the original authentication timestamp.
+- Phase 3.7 remains in progress until final-SHA CI/Security, account-link repository integration tests, mocked-provider HTTP integration tests, public OIDC rate limits and operational configuration/recovery requirements are satisfied.
+- No real institutional config, production deployment, beta or merge has been authorized or performed for this branch.
+
+
 ### Phase 3.6 verification and merge update — 2027-01-02
 
 - PR #15 `Phase 3.6: Discoverable passkey sign-in and atomic session issuance` was merged into `main` as merge commit `5d60b3a3233f33bd2120bc0c3dceadf827224945`.
