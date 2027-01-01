@@ -207,7 +207,12 @@ where
     /// Creates a service using explicit persistence, token, clock and lifetime policies.
     #[must_use]
     pub const fn new(repository: R, issuer: I, clock: C, policy: SessionPolicy) -> Self {
-        Self { repository, issuer, clock, policy }
+        Self {
+            repository,
+            issuer,
+            clock,
+            policy,
+        }
     }
 
     /// Creates a session for an already authenticated user.
@@ -224,12 +229,17 @@ where
         let device_label = normalize_device_label(device_label)?;
         let expires_at = self.expiry_from_now()?;
         let token = self.issuer.issue();
-        let id = self.repository
+        let id = self
+            .repository
             .create_session(user_id, token.expose(), expires_at, device_label.as_deref())
             .await
             .map_err(|_| SessionError::Repository)?;
 
-        Ok(SessionGrant { id, token, expires_at })
+        Ok(SessionGrant {
+            id,
+            token,
+            expires_at,
+        })
     }
 
     /// Rotates a session, invalidating its predecessor in the same transaction.
@@ -251,7 +261,8 @@ where
         let device_label = normalize_device_label(device_label)?;
         let expires_at = self.expiry_from_now()?;
         let next_token = self.issuer.issue();
-        let id = self.repository
+        let id = self
+            .repository
             .rotate_session(
                 user_id,
                 current_token,
@@ -263,7 +274,11 @@ where
             .map_err(|_| SessionError::Repository)?
             .ok_or(SessionError::InvalidSession)?;
 
-        Ok(SessionGrant { id, token: next_token, expires_at })
+        Ok(SessionGrant {
+            id,
+            token: next_token,
+            expires_at,
+        })
     }
 
     /// Logs out the current session without affecting other devices.
@@ -271,11 +286,7 @@ where
     /// # Errors
     ///
     /// Returns an error when persistence fails.
-    pub async fn logout(
-        &self,
-        user_id: UserId,
-        current_token: &str,
-    ) -> Result<bool, SessionError> {
+    pub async fn logout(&self, user_id: UserId, current_token: &str) -> Result<bool, SessionError> {
         if current_token.is_empty() || current_token.len() > 256 {
             return Ok(false);
         }
@@ -299,20 +310,23 @@ where
     }
 
     fn expiry_from_now(&self) -> Result<DateTime<Utc>, SessionError> {
-        self.clock.now()
+        self.clock
+            .now()
             .checked_add_signed(self.policy.lifetime)
             .ok_or(SessionError::InvalidPolicy)
     }
 }
 
 fn normalize_device_label(value: Option<String>) -> Result<Option<String>, SessionError> {
-    value.map(|label| {
-        let normalized = label.trim();
-        if normalized.is_empty() || normalized.chars().count() > 100 {
-            return Err(SessionError::InvalidDeviceLabel);
-        }
-        Ok(normalized.to_owned())
-    }).transpose()
+    value
+        .map(|label| {
+            let normalized = label.trim();
+            if normalized.is_empty() || normalized.chars().count() > 100 {
+                return Err(SessionError::InvalidDeviceLabel);
+            }
+            Ok(normalized.to_owned())
+        })
+        .transpose()
 }
 
 #[cfg(test)]
@@ -326,8 +340,8 @@ mod tests {
     use uimate_domain::{SessionId, UserId};
 
     use super::{
-        SessionClock, SessionError, SessionPolicy, SessionRepository,
-        SessionRepositoryError, SessionSecret, SessionService, SessionTokenIssuer,
+        SessionClock, SessionError, SessionPolicy, SessionRepository, SessionRepositoryError,
+        SessionSecret, SessionService, SessionTokenIssuer,
     };
 
     #[derive(Default)]
@@ -346,11 +360,14 @@ mod tests {
             token: &'a str,
             _expires_at: DateTime<Utc>,
             _device_label: Option<&'a str>,
-        ) -> impl std::future::Future<Output = Result<SessionId, SessionRepositoryError>> + Send + 'a {
+        ) -> impl std::future::Future<Output = Result<SessionId, SessionRepositoryError>> + Send + 'a
+        {
             async move {
                 let id = SessionId::new();
                 self.0.lock().expect("memory lock").push(MemorySession {
-                    user_id, token: token.to_owned(), revoked: false,
+                    user_id,
+                    token: token.to_owned(),
+                    revoked: false,
                 });
                 Ok(id)
             }
@@ -363,7 +380,10 @@ mod tests {
             next_token: &'a str,
             _expires_at: DateTime<Utc>,
             _device_label: Option<&'a str>,
-        ) -> impl std::future::Future<Output = Result<Option<SessionId>, SessionRepositoryError>> + Send + 'a {
+        ) -> impl std::future::Future<Output = Result<Option<SessionId>, SessionRepositoryError>>
+        + Send
+        + 'a
+        {
             async move {
                 let mut sessions = self.0.lock().expect("memory lock");
                 let Some(current) = sessions.iter_mut().find(|session| {
@@ -374,7 +394,9 @@ mod tests {
                 current.revoked = true;
                 let id = SessionId::new();
                 sessions.push(MemorySession {
-                    user_id, token: next_token.to_owned(), revoked: false,
+                    user_id,
+                    token: next_token.to_owned(),
+                    revoked: false,
                 });
                 Ok(Some(id))
             }
@@ -384,7 +406,8 @@ mod tests {
             &'a self,
             user_id: UserId,
             token: &'a str,
-        ) -> impl std::future::Future<Output = Result<bool, SessionRepositoryError>> + Send + 'a {
+        ) -> impl std::future::Future<Output = Result<bool, SessionRepositoryError>> + Send + 'a
+        {
             async move {
                 let mut sessions = self.0.lock().expect("memory lock");
                 let Some(session) = sessions.iter_mut().find(|session| {
@@ -400,7 +423,8 @@ mod tests {
         fn revoke_all_sessions(
             &self,
             user_id: UserId,
-        ) -> impl std::future::Future<Output = Result<u64, SessionRepositoryError>> + Send + '_ {
+        ) -> impl std::future::Future<Output = Result<u64, SessionRepositoryError>> + Send + '_
+        {
             async move {
                 let mut sessions = self.0.lock().expect("memory lock");
                 let mut revoked = 0;
@@ -427,7 +451,9 @@ mod tests {
     struct FixedClock(DateTime<Utc>);
 
     impl SessionClock for FixedClock {
-        fn now(&self) -> DateTime<Utc> { self.0 }
+        fn now(&self) -> DateTime<Utc> {
+            self.0
+        }
     }
 
     fn service() -> SessionService<MemoryRepository, TestIssuer, FixedClock> {
@@ -437,7 +463,8 @@ mod tests {
             TestIssuer(AtomicUsize::new(1)),
             FixedClock(
                 DateTime::parse_from_rfc3339("2027-01-01T12:00:00Z")
-                    .expect("valid timestamp").with_timezone(&Utc),
+                    .expect("valid timestamp")
+                    .with_timezone(&Utc),
             ),
             policy,
         )
@@ -451,18 +478,42 @@ mod tests {
     async fn create_rotate_logout_and_revoke_all_follow_expected_lifecycle() {
         let service = service();
         let user_id = UserId::new();
-        let first = service.create(user_id, Some("  Laptop  ".to_owned())).await.expect("create session");
+        let first = service
+            .create(user_id, Some("  Laptop  ".to_owned()))
+            .await
+            .expect("create session");
         assert_eq!(token(&first), "test-token-1");
         assert_eq!(first.expires_at().to_rfc3339(), "2027-01-01T13:00:00+00:00");
 
-        let second = service.rotate(user_id, token(&first), Some("Laptop".to_owned())).await.expect("rotate session");
+        let second = service
+            .rotate(user_id, token(&first), Some("Laptop".to_owned()))
+            .await
+            .expect("rotate session");
         assert_eq!(token(&second), "test-token-2");
-        assert!(!service.logout(user_id, token(&first)).await.expect("logout old session"));
-        assert!(service.logout(user_id, token(&second)).await.expect("logout current session"));
-        let third = service.create(user_id, None).await.expect("create another session");
+        assert!(
+            !service
+                .logout(user_id, token(&first))
+                .await
+                .expect("logout old session")
+        );
+        assert!(
+            service
+                .logout(user_id, token(&second))
+                .await
+                .expect("logout current session")
+        );
+        let third = service
+            .create(user_id, None)
+            .await
+            .expect("create another session");
         assert_eq!(token(&third), "test-token-3");
         assert_eq!(service.revoke_all(user_id).await.expect("revoke all"), 1);
-        assert!(!service.logout(user_id, token(&third)).await.expect("revoked session stays revoked"));
+        assert!(
+            !service
+                .logout(user_id, token(&third))
+                .await
+                .expect("revoked session stays revoked")
+        );
     }
 
     #[tokio::test]
@@ -492,7 +543,12 @@ mod tests {
             service.rotate(user_id, "", None).await.err(),
             Some(SessionError::InvalidSession)
         );
-        assert!(!service.logout(user_id, "").await.expect("empty logout is harmless"));
+        assert!(
+            !service
+                .logout(user_id, "")
+                .await
+                .expect("empty logout is harmless")
+        );
     }
 
     #[test]
