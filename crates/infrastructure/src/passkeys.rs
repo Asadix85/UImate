@@ -125,7 +125,7 @@ impl PasskeyProvider {
     /// development. RP ID and origin consistency is checked by webauthn-rs.
     ///
     /// # Errors
-    /// Returns InvalidConfiguration for an unsafe origin or invalid RP settings.
+    /// Returns `InvalidConfiguration` for an unsafe origin or invalid RP settings.
     pub fn new(rp_id: &str, origin: Url, rp_name: &str) -> Result<Self, PasskeyProviderError> {
         let local_development =
             matches!(origin.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
@@ -254,7 +254,7 @@ impl PasskeyProvider {
                 if matched_credential_id.is_some() {
                     return Err(PasskeyProviderError::CredentialMismatch);
                 }
-                matched_credential_id = Some(credential.cred_id().to_vec());
+                matched_credential_id = Some(credential.cred_id().clone());
             }
         }
         matched_credential_id.ok_or(PasskeyProviderError::CredentialMismatch)
