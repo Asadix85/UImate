@@ -71,6 +71,11 @@ impl PasskeyAuthState {
         let expected_origin = app_origin
             .map(|value| normalize_origin(value).ok_or(PasskeyAuthConfigError))
             .transpose()?;
+        if let (Some(provider), Some(expected)) = (provider.as_deref(), expected_origin.as_deref()) {
+            if provider.origin().origin().ascii_serialization() != expected {
+                return Err(PasskeyAuthConfigError);
+            }
+        }
 
         Ok(Self {
             repository: PgPasskeyRepository::new(pool),
