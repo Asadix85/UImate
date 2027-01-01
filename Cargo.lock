@@ -3329,6 +3329,7 @@ dependencies = [
  "uimate-domain",
  "uimate-infrastructure",
  "utoipa",
+ "url",
  "uuid",
 ]
 
