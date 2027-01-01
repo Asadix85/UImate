@@ -3,8 +3,8 @@
 use std::{env, net::SocketAddr};
 
 mod auth;
-mod passkey_auth;
 mod oidc_auth;
+mod passkey_auth;
 pub mod telegram_init_data;
 
 use axum::{
