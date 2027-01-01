@@ -280,11 +280,13 @@ Before reporting completion:
 
 ### Phase 2 — in progress (`phase-2/identity-and-tenant-safety`)
 
+- CI at commit `f90b6d7cf0c75a2e8aec4fedf4492d5ae9cf1c0d` passed Rust formatting, Clippy, frontend build, migration tests and RLS negative tests; Cargo.lock was generated and committed by a one-time workflow step. The CI workflow has now been simplified to use the committed lockfile with `--locked`; its verification rerun is pending.
+
 - [x] Identity/tenancy glossary, schema proposal, ERD and security test plan drafted.
 - [x] ADR 0006 records identity separation, session hashing, Telegram verification constraints and RLS defense-in-depth.
-- [ ] Implement identity schema migration and RLS policies.
-- [ ] Add non-superuser cross-user isolation tests.
-- [ ] Implement domain/application identity contracts.
+- [x] Implement identity schema migration and RLS policies.
+- [x] Add non-superuser cross-user isolation tests; CI proves cross-user denial, missing-context default deny, no self-grant/audit write, and session-expiry column restriction.
+- [x] Add typed user/session/external-identity IDs, provider-key validation, and user lifecycle authentication invariant in the domain crate.
 - [ ] Implement session lifecycle and account-link challenge use cases after authentication/recovery decisions are approved.
 
 ## 13. Authoritative project documents
