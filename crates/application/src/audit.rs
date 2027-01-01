@@ -139,6 +139,18 @@ impl fmt::Display for AuditError {
 }
 impl std::error::Error for AuditError {}
 
+/// Dedicated append-only audit persistence port.
+pub trait AuditWriter: Send + Sync {
+    /// Appends one event; implementations must not update or delete prior events.
+    ///
+    /// # Errors
+    /// Returns an error when the dedicated audit-writer role cannot append the event.
+    fn append<'a>(
+        &'a self,
+        event: &'a AuditEvent,
+    ) -> impl Future<Output = Result<(), AuditError>> + Send + 'a;
+}
+
 fn contains_sensitive_metadata_key(value: &Value) -> bool {
     const SENSITIVE_KEYS: &[&str] = &[
         "password",
@@ -165,7 +177,7 @@ fn contains_sensitive_metadata_key(value: &Value) -> bool {
         Value::Object(entries) => entries.iter().any(|(key, nested)| {
             let normalized: String = key
                 .chars()
-                .filter(|character| character.is_ascii_alphanumeric())
+                .filter(char::is_ascii_alphanumeric)
                 .map(|character| character.to_ascii_lowercase())
                 .collect();
             SENSITIVE_KEYS.contains(&normalized.as_str()) || contains_sensitive_metadata_key(nested)
@@ -247,14 +259,3 @@ mod tests {
     }
 }
 
-/// Dedicated append-only audit persistence port.
-pub trait AuditWriter: Send + Sync {
-    /// Appends one event; implementations must not update or delete prior events.
-    ///
-    /// # Errors
-    /// Returns an error when the dedicated audit-writer role cannot append the event.
-    fn append<'a>(
-        &'a self,
-        event: &'a AuditEvent,
-    ) -> impl Future<Output = Result<(), AuditError>> + Send + 'a;
-}
