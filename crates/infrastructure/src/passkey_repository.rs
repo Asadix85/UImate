@@ -149,7 +149,9 @@ impl PgPasskeyRepository {
     ) -> Result<PasskeySessionGrant, PasskeyRepositoryError> {
         if session_token.len() < 32
             || session_token.len() > 256
-            || !session_token.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            || !session_token
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric())
             || session_expires_at <= Utc::now()
             || session_expires_at > Utc::now() + Duration::days(30)
         {
@@ -176,14 +178,13 @@ impl PgPasskeyRepository {
 
         Self::set_user_context(&mut transaction, user_id).await?;
 
-        let active = sqlx::query_scalar::<_, bool>(
-            "SELECT status = 'active' FROM app.users WHERE id = $1",
-        )
-        .bind(user_uuid)
-        .fetch_optional(&mut *transaction)
-        .await
-        .map_err(storage_error)?
-        .unwrap_or(false);
+        let active =
+            sqlx::query_scalar::<_, bool>("SELECT status = 'active' FROM app.users WHERE id = $1")
+                .bind(user_uuid)
+                .fetch_optional(&mut *transaction)
+                .await
+                .map_err(storage_error)?
+                .unwrap_or(false);
         if !active {
             return Err(PasskeyRepositoryError);
         }
@@ -199,8 +200,8 @@ impl PgPasskeyRepository {
         .map_err(storage_error)?
         .ok_or(PasskeyRepositoryError)?;
 
-        let credential = PasskeyProvider::credential_from_record(credential_row.1)
-            .map_err(provider_error)?;
+        let credential =
+            PasskeyProvider::credential_from_record(credential_row.1).map_err(provider_error)?;
         let updated_credential = provider
             .finish_discoverable_authentication(&state_payload, response, &credential)
             .map_err(provider_error)?;
@@ -256,7 +257,10 @@ impl PgPasskeyRepository {
             user_id,
             "passkey.authenticated",
             credential_row.0,
-            &format!("passkey.authenticated:{}:{}", credential_row.0, challenge_id),
+            &format!(
+                "passkey.authenticated:{}:{}",
+                credential_row.0, challenge_id
+            ),
             json!({"credential_id": credential_row.0}),
         )
         .await?;
@@ -275,7 +279,10 @@ impl PgPasskeyRepository {
         .map_err(storage_error)?;
 
         transaction.commit().await.map_err(storage_error)?;
-        Ok(PasskeySessionGrant { user_id, session_id })
+        Ok(PasskeySessionGrant {
+            user_id,
+            session_id,
+        })
     }
 
     /// Starts registration for an already authenticated user.
