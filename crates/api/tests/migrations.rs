@@ -1053,7 +1053,7 @@ async fn durable_jobs_are_idempotent_leased_and_dead_lettered() {
         )
         .await
         .expect("enqueue synthetic sync job");
-    let duplicate_id = queue
+    let duplicate_id = scheduler
         .enqueue(
             "sync",
             "sync.account",
@@ -1092,7 +1092,7 @@ async fn durable_jobs_are_idempotent_leased_and_dead_lettered() {
     );
 
     let dead_key = format!("sync-dead-test:{}", uuid::Uuid::new_v4());
-    queue
+    scheduler
         .enqueue(
             "sync",
             "sync.account",
