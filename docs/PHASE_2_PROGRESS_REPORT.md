@@ -1,8 +1,9 @@
 # Phase 2 progress report — Identity and tenant safety
 
 Date: 2027-01-01
-Branch: `phase-2/identity-and-tenant-safety`
-Draft PR: [#3](https://github.com/Asadix85/UImate/pull/3)
+Branch: `phase-2.1/session-lifecycle` (built on Phase 2)
+Base Phase 2 PR: [#3](https://github.com/Asadix85/UImate/pull/3)
+Session lifecycle PR: pending creation after CI verification
 
 ## Implemented
 
@@ -13,6 +14,10 @@ Draft PR: [#3](https://github.com/Asadix85/UImate/pull/3)
 - Read-only role assignment and audit policies for ordinary user-scoped access; role grants and audit writes are reserved for privileged paths.
 - Column-level session update grants in the non-superuser test role: users can update revocation/last-seen fields but cannot extend session expiry or alter token hashes.
 - Rust domain primitives for typed IDs, provider-key validation and user authentication lifecycle.
+- Provider-neutral session application use cases for creation, atomic rotation, current-session logout and revoke-all.
+- PostgreSQL session adapter with transaction-local tenant context, active-user checks, atomic conditional predecessor revocation, successor lineage, and SHA-256 digests computed inside PostgreSQL.
+- Cryptographically unpredictable opaque tokens built from four OS-random UUIDv4 values; token values are redacted from Debug output.
+- Unit tests for lifecycle transitions, concurrent refresh winner semantics, invalid inputs and secret redaction (CI verification pending).
 
 ## Verified
 
@@ -28,13 +33,22 @@ Latest Phase 2 PR checks:
 
 ## Still outstanding
 
-- Full session creation, rotation, logout and revoke-all application use cases.
+- CI verification and PostgreSQL runtime-role integration tests for the new session lifecycle adapter.
+- Session lookup/authentication middleware and versioned identity API endpoints (deferred until sign-in/recovery policy is approved).
 - Account-link challenge creation/consumption service and replay/concurrency tests.
 - External identity link/unlink use cases and verified Telegram callback adapter.
 - Privileged role grant/revoke workflow and dedicated audit-writer adapter.
 - Runtime database role provisioning and least-privilege grants for deployment environments.
 - Identity API endpoints and final OpenAPI contract.
 - Product-owner decisions on passkey/password/SSO, account recovery, session TTL, support access, retention and first institution.
+
+## Current implementation limits
+
+- The session lifetime is injected through configuration; no default TTL or refresh cadence has been selected.
+- Session creation assumes an already authenticated UImate user. Password/passkey/SSO and recovery are not implemented.
+- The adapter expects a non-superuser runtime pool with the documented least-privilege grants. Production role provisioning is not included.
+- PostgreSQL computes SHA-256 over the raw token inside the insert/update query; only the 32-byte digest is stored.
+- The application unit tests use an in-memory repository. They do not replace database-level concurrency and RLS integration tests.
 
 ## Safety boundary
 
