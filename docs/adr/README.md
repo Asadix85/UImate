@@ -9,6 +9,7 @@ This directory contains the decisions that constrain architecture and implementa
 | [0003](0003-postgresql-data-and-tenant-isolation.md) | PostgreSQL source of truth and tenant isolation | Accepted |
 | [0004](0004-shared-frontend-and-accessibility-baseline.md) | Shared web/Telegram frontend and accessibility | Accepted |
 | [0005](0005-authentication-and-lms-credential-policy.md) | Authentication separation and LMS credential safety | Accepted constraints; mechanism partly open |
+| [0006](0006-identity-and-tenant-isolation-model.md) | Identity and tenant isolation model | Accepted constraints; auth/recovery choices open |
 
 ## ADR lifecycle
 
