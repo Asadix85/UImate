@@ -64,6 +64,10 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
     .execute(&mut *transaction)
     .await
     .expect("grant narrow session issuance writes");
+    sqlx::query("GRANT UPDATE (revoked_at) ON app.user_sessions TO uimate_auth_lookup")
+        .execute(&mut *transaction)
+        .await
+        .expect("grant narrow predecessor revocation");
     sqlx::query("ALTER FUNCTION app.resolve_session(text) OWNER TO uimate_auth_lookup")
         .execute(&mut *transaction)
         .await
@@ -72,6 +76,10 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         .execute(&mut *transaction)
         .await
         .expect("transfer OIDC session issuer to restricted definer role");
+    sqlx::query("ALTER FUNCTION app.rotate_session(text, text, timestamptz, text) OWNER TO uimate_auth_lookup")
+        .execute(&mut *transaction)
+        .await
+        .expect("transfer atomic session rotation to restricted definer role");
     sqlx::query("REVOKE CREATE ON SCHEMA app FROM uimate_auth_lookup")
         .execute(&mut *transaction)
         .await
@@ -100,6 +108,14 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         .execute(&mut *transaction)
         .await
         .expect("grant runtime access to narrow OIDC session issuer");
+    sqlx::query("REVOKE ALL ON FUNCTION app.rotate_session(text, text, timestamptz, text) FROM PUBLIC")
+        .execute(&mut *transaction)
+        .await
+        .expect("remove public session rotation access");
+    sqlx::query("GRANT EXECUTE ON FUNCTION app.rotate_session(text, text, timestamptz, text) TO uimate_runtime")
+        .execute(&mut *transaction)
+        .await
+        .expect("grant runtime access to atomic session rotation");
     sqlx::query("REVOKE ALL ON FUNCTION app.current_user_id() FROM PUBLIC")
         .execute(&mut *transaction)
         .await
@@ -134,7 +150,7 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
     .await
     .expect("insert linked OIDC identity fixtures");
 
-    let valid_token = "test-session-token-valid";
+    let valid_token = "test-session-token-valid-0123456789012345";
     let expired_token = "test-session-token-expired";
     let revoked_token = "test-session-token-revoked";
     let suspended_token = "test-session-token-suspended";
@@ -153,8 +169,8 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         (suspended_user, suspended_token, now, expires, false),
     ] {
         sqlx::query(
-            "INSERT INTO app.user_sessions (user_id, token_hash, created_at, expires_at, revoked_at) \
-             VALUES ($1, sha256(convert_to($2, 'UTF8')), $3, $4, CASE WHEN $5 THEN $3 ELSE NULL END)",
+            "INSERT INTO app.user_sessions (user_id, token_hash, created_at, expires_at, revoked_at, authenticated_at) \
+             VALUES ($1, sha256(convert_to($2, 'UTF8')), $3, $4, CASE WHEN $5 THEN $3 ELSE NULL END, $3)",
         )
         .bind(user_id)
         .bind(token)
@@ -189,10 +205,65 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
     .await
     .expect("resolve valid token through restricted function");
     assert_eq!(resolved.get::<Uuid, _>("user_id"), active_user);
+    let original_authentication_time =
+        resolved.get::<chrono::DateTime<Utc>, _>("authenticated_at");
     assert!(
-        resolved.get::<chrono::DateTime<Utc>, _>("authenticated_at") <= now,
+        original_authentication_time <= now,
         "resolver returns the original authentication time"
     );
+
+    sqlx::query("SELECT set_config('app.user_id', $1, true)")
+        .bind(active_user.to_string())
+        .execute(&mut *transaction)
+        .await
+        .expect("set user context for session rotation");
+    let rotated_token = "test-session-token-rotated-0123456789012345";
+    let rotated_expiry = Utc::now() + Duration::days(29);
+    let rotated_session = sqlx::query(
+        "SELECT session_id FROM app.rotate_session($1, $2, $3, $4)",
+    )
+    .bind(valid_token)
+    .bind(rotated_token)
+    .bind(rotated_expiry)
+    .bind("integration-test")
+    .fetch_optional(&mut *transaction)
+    .await
+    .expect("rotate session through restricted database function");
+    let rotated_session_id: Uuid = rotated_session
+        .expect("active predecessor rotates exactly once")
+        .get("session_id");
+    let rotated_principal = sqlx::query(
+        "SELECT authenticated_at FROM app.resolve_session($1)",
+    )
+    .bind(rotated_token)
+    .fetch_one(&mut *transaction)
+    .await
+    .expect("resolve rotated successor");
+    assert_eq!(
+        rotated_principal.get::<chrono::DateTime<Utc>, _>("authenticated_at"),
+        original_authentication_time,
+        "rotation must preserve original authentication time"
+    );
+    assert!(
+        sqlx::query("SELECT session_id FROM app.resolve_session($1)")
+            .bind(valid_token)
+            .fetch_optional(&mut *transaction)
+            .await
+            .expect("old session is revoked after rotation")
+            .is_none()
+    );
+    let rotation_audit_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM app.security_event_outbox WHERE target_id = $1 AND event_type = 'session.rotated'",
+    )
+    .bind(rotated_session_id.to_string())
+    .fetch_one(&mut *transaction)
+    .await
+    .expect("read session rotation audit event");
+    assert_eq!(rotation_audit_count, 1);
+    sqlx::query("SELECT set_config('app.user_id', '', true)")
+        .execute(&mut *transaction)
+        .await
+        .expect("clear user context before privileged identity lookup test");
 
     for token in [
         expired_token,
