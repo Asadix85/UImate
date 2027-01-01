@@ -1,14 +1,14 @@
 use std::{env, net::SocketAddr};
 
 use axum::{
+    Json, Router,
     extract::State,
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::get,
-    Json, Router,
 };
 use serde::Serialize;
-use sqlx::{postgres::PgPoolOptions, PgPool};
+use sqlx::{PgPool, postgres::PgPoolOptions};
 use tokio::net::TcpListener;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
@@ -45,11 +45,7 @@ async fn live() -> Json<HealthResponse> {
 )]
 async fn ready(State(state): State<AppState>) -> Response {
     match sqlx::query("SELECT 1").execute(&state.database).await {
-        Ok(_) => (
-            StatusCode::OK,
-            Json(HealthResponse { status: "ready" }),
-        )
-            .into_response(),
+        Ok(_) => (StatusCode::OK, Json(HealthResponse { status: "ready" })).into_response(),
         Err(error) => {
             // Do not expose database errors or connection details to clients.
             tracing::error!(error = %error, "database readiness check failed");
@@ -91,8 +87,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_env_filter(filter)
         .init();
 
-    let database_url = env::var("DATABASE_URL")
-        .map_err(|_| "DATABASE_URL must be set; see .env.example")?;
+    let database_url =
+        env::var("DATABASE_URL").map_err(|_| "DATABASE_URL must be set; see .env.example")?;
     let listen_addr: SocketAddr = env::var("LISTEN_ADDR")
         .unwrap_or_else(|_| "127.0.0.1:3000".to_owned())
         .parse()?;
