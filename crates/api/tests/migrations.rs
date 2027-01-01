@@ -16,7 +16,7 @@ use uimate_application::{
     audit::{AuditEvent, AuditOutcome, AuditWriter},
     connectors::{ConnectorRecord, SyncCursor, SyncResource},
     roles::{PrivilegedRole, RoleChangeOutcome, RoleManagementService, RoleQueryService},
-    sessions::{SessionError, SessionPolicy, SessionService},
+    sessions::{SessionError, SessionPolicy, SessionRepository, SessionService},
 };
 use uimate_domain::{ProviderKey, UserId};
 use uimate_infrastructure::{
