@@ -7,10 +7,10 @@
 
 /// Provider-neutral account-link challenge and external identity use cases.
 pub mod account_links;
-/// Provider-neutral LMS connector contracts.
-pub mod connectors;
 /// Append-only audit event contract.
 pub mod audit;
+/// Provider-neutral LMS connector contracts.
+pub mod connectors;
 /// Privileged role-management use cases.
 pub mod roles;
 /// Session lifecycle use cases and persistence/token/clock ports.

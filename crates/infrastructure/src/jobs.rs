@@ -234,8 +234,6 @@ fn valid_error_code(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 80
         && value.bytes().all(|byte| {
-            byte.is_ascii_lowercase()
-                || byte.is_ascii_digit()
-                || matches!(byte, b'_' | b'.' | b'-')
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'.' | b'-')
         })
 }

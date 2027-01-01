@@ -20,9 +20,9 @@ use uimate_domain::{ProviderKey, UserId};
 use uimate_infrastructure::{
     account_links::{PgAccountLinkRepository, SystemAccountLinkClock, UuidLinkChallengeIssuer},
     audit::PgAuditWriter,
-    roles::{PgRoleAssignmentRepository, PgRoleQueryRepository},
-    outbox::PgSecurityEventOutbox,
     jobs::PgDurableJobQueue,
+    outbox::PgSecurityEventOutbox,
+    roles::{PgRoleAssignmentRepository, PgRoleQueryRepository},
     sessions::{PgSessionRepository, SystemSessionClock, UuidSessionTokenIssuer},
 };
 
@@ -579,10 +579,12 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
         .execute(&pool)
         .await
         .expect("grant security metadata reads");
-    sqlx::query("GRANT INSERT ON app.role_assignments, app.security_event_outbox TO uimate_security_test")
-        .execute(&pool)
-        .await
-        .expect("grant security inserts");
+    sqlx::query(
+        "GRANT INSERT ON app.role_assignments, app.security_event_outbox TO uimate_security_test",
+    )
+    .execute(&pool)
+    .await
+    .expect("grant security inserts");
     sqlx::query("GRANT UPDATE (revoked_at) ON app.role_assignments TO uimate_security_test")
         .execute(&pool)
         .await
@@ -983,8 +985,7 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
             .is_err(),
         "security operator must not have access to session secrets or records"
     );
-    let outbox_dispatcher =
-        PgSecurityEventOutbox::new(pool.clone(), audit_pool.clone());
+    let outbox_dispatcher = PgSecurityEventOutbox::new(pool.clone(), audit_pool.clone());
     let dispatched = outbox_dispatcher
         .dispatch_once(32)
         .await
@@ -1064,17 +1065,30 @@ async fn durable_jobs_are_idempotent_leased_and_dead_lettered() {
         .expect("idempotent enqueue");
     assert_eq!(first_id, duplicate_id, "dedupe key must return one job");
 
-    let claimed = queue
-        .claim("sync", 10, 60)
-        .await
-        .expect("claim sync job");
+    let claimed = queue.claim("sync", 10, 60).await.expect("claim sync job");
     assert_eq!(claimed.len(), 1);
     assert_eq!(claimed[0].id(), first_id);
     assert_eq!(claimed[0].attempts(), 1);
     assert!(format!("{:?}", claimed[0]).contains("[REDACTED]"));
-    assert!(queue.claim("sync", 10, 60).await.expect("no duplicate claim").is_empty());
-    assert!(queue.complete(&claimed[0]).await.expect("complete owned lease"));
-    assert!(!queue.complete(&claimed[0]).await.expect("old lease cannot complete twice"));
+    assert!(
+        queue
+            .claim("sync", 10, 60)
+            .await
+            .expect("no duplicate claim")
+            .is_empty()
+    );
+    assert!(
+        queue
+            .complete(&claimed[0])
+            .await
+            .expect("complete owned lease")
+    );
+    assert!(
+        !queue
+            .complete(&claimed[0])
+            .await
+            .expect("old lease cannot complete twice")
+    );
 
     let dead_key = format!("sync-dead-test:{}", uuid::Uuid::new_v4());
     queue
@@ -1095,15 +1109,22 @@ async fn durable_jobs_are_idempotent_leased_and_dead_lettered() {
         .into_iter()
         .find(|job| job.job_type() == "sync.account")
         .expect("one-attempt job is available");
-    assert!(queue.retry(&dead_claim, "temporary_failure", 1).await.expect("dead-letter exhausted job"));
-    let dead_status: String = sqlx::query_scalar(
-        "SELECT status FROM app.durable_jobs WHERE id = $1",
-    )
-    .bind(dead_claim.id())
-    .fetch_one(&pool)
-    .await
-    .expect("read dead-letter status");
+    assert!(
+        queue
+            .retry(&dead_claim, "temporary_failure", 1)
+            .await
+            .expect("dead-letter exhausted job")
+    );
+    let dead_status: String =
+        sqlx::query_scalar("SELECT status FROM app.durable_jobs WHERE id = $1")
+            .bind(dead_claim.id())
+            .fetch_one(&pool)
+            .await
+            .expect("read dead-letter status");
     assert_eq!(dead_status, "dead");
 
-    test_lock.rollback().await.expect("release durable-job test lock");
+    test_lock
+        .rollback()
+        .await
+        .expect("release durable-job test lock");
 }

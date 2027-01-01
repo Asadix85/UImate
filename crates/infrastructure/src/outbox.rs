@@ -26,7 +26,10 @@ impl PgSecurityEventOutbox {
     /// the audit pool must use the INSERT-only audit-writer role.
     #[must_use]
     pub const fn new(outbox_pool: PgPool, audit_pool: PgPool) -> Self {
-        Self { outbox_pool, audit_pool }
+        Self {
+            outbox_pool,
+            audit_pool,
+        }
     }
 
     /// Dispatches up to `limit` events with row-level leases and SKIP LOCKED.
@@ -132,7 +135,11 @@ impl PgSecurityEventOutbox {
         }
 
         if summary.delivered > 0 || summary.failed > 0 {
-            info!(delivered = summary.delivered, failed = summary.failed, "security outbox pass completed");
+            info!(
+                delivered = summary.delivered,
+                failed = summary.failed,
+                "security outbox pass completed"
+            );
         }
         Ok(summary)
     }

@@ -334,9 +334,9 @@ fn valid_key(value: &str, maximum: usize) -> bool {
     let bytes = value.as_bytes();
     (2..=maximum).contains(&bytes.len())
         && bytes[0].is_ascii_lowercase()
-        && bytes.iter().all(|byte| {
-            byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-'
-        })
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-')
 }
 
 #[cfg(test)]
@@ -380,8 +380,7 @@ mod tests {
             json!({"title":"Synthetic assignment","due_at":null}),
         )
         .expect("valid synthetic record");
-        let page = ConnectorPage::new(vec![record], None, false, 100)
-            .expect("valid final page");
+        let page = ConnectorPage::new(vec![record], None, false, 100).expect("valid final page");
         assert_eq!(page.records().len(), 1);
         assert!(page.next_cursor().is_none());
         assert_eq!(
