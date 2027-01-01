@@ -117,9 +117,7 @@ impl PgOidcTransactionRepository {
 
         let mut transaction = self.pool.begin().await.map_err(storage_error)?;
         let id = sqlx::query_scalar::<_, Uuid>(
-            "INSERT INTO app.oidc_auth_transactions \\
-             (sso_config_id, user_id, state_hash, nonce_hash, protocol_secrets_ciphertext, redirect_uri, expires_at) \\
-             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+            "INSERT INTO app.oidc_auth_transactions (sso_config_id, user_id, state_hash, nonce_hash, protocol_secrets_ciphertext, redirect_uri, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
         )
         .bind(sso_config_id)
         .bind(user_id)
@@ -168,11 +166,7 @@ impl PgOidcTransactionRepository {
             _,
             (Uuid, Uuid, Option<Uuid>, Vec<u8>, Vec<u8>, String),
         >(
-            "UPDATE app.oidc_auth_transactions \\
-             SET consumed_at = statement_timestamp() \\
-             WHERE state_hash = $1 AND redirect_uri = $2 \\
-               AND consumed_at IS NULL AND expires_at > statement_timestamp() \\
-             RETURNING id, sso_config_id, user_id, nonce_hash, protocol_secrets_ciphertext, redirect_uri",
+            "UPDATE app.oidc_auth_transactions SET consumed_at = statement_timestamp() WHERE state_hash = $1 AND redirect_uri = $2 AND consumed_at IS NULL AND expires_at > statement_timestamp() RETURNING id, sso_config_id, user_id, nonce_hash, protocol_secrets_ciphertext, redirect_uri",
         )
         .bind(state_hash)
         .bind(redirect_uri)
@@ -311,8 +305,6 @@ fn decrypt_protocol_secrets(
 #[allow(clippy::needless_pass_by_value)]
 fn storage_error(error: sqlx::Error) -> OidcTransactionError {
     tracing::error!(error = %error, "OIDC transaction persistence operation failed");
-    #[cfg(test)]
-    eprintln!("OIDC transaction test database error: {error:?}");
     OidcTransactionError
 }
 
