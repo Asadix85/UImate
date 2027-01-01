@@ -389,3 +389,58 @@ The following are proposed defaults, not hidden assumptions:
 8. No production deployment or destructive legacy changes until the relevant phase is explicitly approved.
 
 These choices should be recorded as Architecture Decision Records (ADRs) and revised only with documented evidence (cost, reliability, performance, security, or developer productivity).
+
+
+## 15. Security-first and user-experience standards
+
+Security and usability are product requirements from the first design artifact. They are not a final polish phase and must be evaluated together: a secure flow that users cannot understand will be bypassed, while a convenient flow that leaks data is unacceptable.
+
+### Security engineering baseline
+
+- Maintain a living threat model from Phase 0. Cover account takeover, session theft, Telegram account linking, cross-user/tenant access, LMS credential compromise, SSRF through connector/proxy features, malicious uploads, notification/deep-link abuse, admin privilege escalation, dependency compromise, and data exposure through logs/backups.
+- Use defense in depth and least privilege. Separate runtime identities and database roles; give workers only the permissions they need; keep admin capabilities separate from ordinary user capabilities.
+- Prefer phishing-resistant passkeys/WebAuthn where supported. Provide a carefully designed recovery path; do not make account recovery weaker than normal authentication. If passwords are supported, hash with Argon2id using parameters benchmarked for the deployment environment. Require MFA for privileged/admin accounts and step-up authentication for sensitive actions.
+- Use short-lived sessions, secure HttpOnly cookies, appropriate SameSite settings, CSRF defenses, session rotation/revocation, and clear device/session management. Never store bearer credentials in localStorage or URLs.
+- Validate Telegram Mini App initData server-side, enforce freshness/replay protections, and bind the resulting UImate session to the verified identity. Never accept a Telegram user ID as proof of identity.
+- Treat LMS credentials and tokens as high-value secrets. Minimize collection, encrypt with envelope encryption backed by a managed KMS/key-management service where available, rotate keys, restrict decryption permissions, and never expose secrets to the frontend or logs.
+- Enforce authorization at the domain/service boundary for every read and write. Use tenant/user scoping in repository APIs and consider PostgreSQL RLS as an additional barrier. Test both allowed and denied access paths, including guessed IDs and bulk/export endpoints.
+- Defend external integrations against SSRF, DNS rebinding, redirect abuse, credential forwarding, and unbounded responses. Use strict host/scheme allowlists, safe DNS/IP checks, egress restrictions where practical, timeouts, response-size limits, and redirect revalidation.
+- Apply secure upload/download handling: content-type and size validation, generated object names, private-by-default storage, authorization on every download, short-lived signed URLs where appropriate, and malware scanning when user-uploaded files become a supported feature.
+- Establish a secure-by-default browser policy: restrictive Content Security Policy, HSTS, safe CORS allowlists, secure headers, output encoding, dependency hygiene, and no unsafe HTML rendering without a reviewed sanitization boundary.
+- Keep append-only security/audit events for sensitive actions. Redact passwords, cookies, tokens, raw LMS payloads, and unnecessary personal data from logs and telemetry.
+- Add automated checks to CI: secret scanning, dependency/SCA and license review, Rust and frontend static analysis, formatting/linting, container/image scanning if containers are built, and software bill of materials (SBOM) generation. Pin and review dependencies; automate update PRs with tests.
+- Add targeted fuzz/property tests for parsers, URL validation, auth/token boundaries, and data normalization. Add API security tests and browser-level tests for privilege boundaries.
+- Define vulnerability reporting, patch SLAs by severity, incident response, key rotation, backup encryption, and restore drills before public launch.
+- Security gates must block release for unresolved critical/high findings, broken tenant isolation, exposed secrets, unsafe credential handling, or unverified backup recovery. Record exceptions with owner, rationale, mitigation, and expiry.
+
+Do not claim that a product is "secure" because it uses Rust, HTTPS, or a security scanner. Security claims require scoped tests, review evidence, and operational controls.
+
+### User experience and visual quality baseline
+
+- Design from real student journeys. The primary dashboard should answer: what needs attention, what is next, and whether the displayed information is up to date.
+- Make the interface calm and legible. Prioritize hierarchy, spacing, typography, meaningful color, and clear actions over decorative glass effects, gradients, blur, and animation. Keep the Liquid Lens identity as a restrained visual signature, not an obstacle to readability or performance.
+- Use progressive disclosure: show essential information first and reveal advanced settings only when needed. Avoid crowded dashboards, excessive cards, ambiguous icons, and multiple competing primary actions.
+- Make every workflow predictable: consistent navigation, terminology, action placement, confirmation patterns, and feedback. Destructive actions require clear consequences and a deliberate confirmation or undo path.
+- Every page and component must define loading, skeleton, empty, error, retry, offline/degraded, success, and stale-data states where relevant. Error messages should explain what happened in plain language and what the user can do next; never expose stack traces or internal details.
+- Show synchronization freshness and status in context. Distinguish queued, running, partially successful, failed, and last successful sync states. Never present stale data as live.
+- Make onboarding short and contextual. Ask only for information required at that step, explain why sensitive permissions or LMS credentials are needed, and let users understand and revoke linked accounts.
+- Keep notifications opt-in/configurable by category, channel, quiet hours, and frequency. Avoid manipulative engagement patterns, unnecessary badges, and notification spam.
+- Meet WCAG 2.2 AA as the target: semantic structure, keyboard operation, visible focus, screen-reader names, sufficient contrast, non-color status cues, reduced motion, zoom/reflow, and appropriately sized touch targets.
+- Treat Persian/RTL and English/LTR as first-class layouts. Test mixed-direction text, numbers, dates, punctuation, forms, tables, navigation, and icons. Support Jalali and Gregorian display without changing UTC storage.
+- Use mobile-first responsive layouts, but do not assume Telegram's embedded browser behaves exactly like Safari/Chrome. Test on actual supported Telegram clients and ordinary mobile browsers.
+- Optimize perceived performance: route-level code splitting, lightweight interactions, image optimization, stable layouts, and optimistic updates only when rollback/error behavior is clear.
+- Establish a design system with documented tokens for color, typography, spacing, radius, elevation, motion, breakpoints, and component states. Components must be consistent, accessible, and theme-aware.
+- Run usability reviews with representative students before major releases. Track task completion, confusion points, accessibility defects, and performance—not vanity engagement metrics.
+
+### Required security and UX artifacts
+
+Phase 0 must produce:
+1. A threat model with assets, trust boundaries, abuse cases, mitigations, and residual risks.
+2. A data classification and retention matrix, including LMS credentials, academic records, personal profile data, telemetry, and audit events.
+3. An authentication/account-recovery and Telegram-linking flow specification.
+4. A permissions matrix for user, moderator, support, and administrator roles.
+5. Critical user journey maps and low-fidelity wireframes for onboarding, dashboard, courses, assignments, calendar, sync status, and account/security settings.
+6. An accessibility and RTL/LTR test checklist.
+7. A security verification plan mapping each high-risk threat to automated or manual evidence.
+
+These artifacts are approval gates before implementation of identity, integrations, or other sensitive flows.
