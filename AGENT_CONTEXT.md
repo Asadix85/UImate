@@ -295,8 +295,8 @@ Implementation branch: `phase-2.2/account-linking-and-security`
 - [x] Dedicated INSERT-only audit writer; metadata JSON validation, sensitive-key rejection and Debug redaction.
 - [x] Least-privilege DB role provisioning and first-admin bootstrap scripts documented.
 - [x] ADR 0007, privileged DB-role guide, updated security test plan and Phase 3 kickoff plan.
-- Latest focused CI [53164808387](https://github.com/Asadix85/UImate/actions/runs/53164808387) passed formatting, Clippy, Rust tests, PostgreSQL migration/RLS/account-link/audit/role integration, frontend build and pnpm audit.
-- Latest Security [53164808381](https://github.com/Asadix85/UImate/actions/runs/53164808381) passed Gitleaks and cargo-audit.
+- Latest focused CI [53164973006](https://github.com/Asadix85/UImate/actions/runs/53164973006) passed formatting, Clippy, Rust tests, PostgreSQL migration/RLS/account-link/audit/role integration, frontend build and pnpm audit.
+- Latest Security [53164973011](https://github.com/Asadix85/UImate/actions/runs/53164973011) passed Gitleaks and cargo-audit.
 - Draft PR [#5](https://github.com/Asadix85/UImate/pull/5) contains the Phase 2.2 account-linking and security slice; parent session PR [#4](https://github.com/Asadix85/UImate/pull/4) is still Draft. No PR has been merged.
 - Production DB roles/secrets and psql scripts have not been deployed or run against managed staging/production.
 - Concrete Telegram signature/initData verification is not implemented; tests use a synthetic provider verifier.
