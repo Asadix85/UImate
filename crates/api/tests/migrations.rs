@@ -22,6 +22,7 @@ use uimate_infrastructure::{
     audit::PgAuditWriter,
     roles::{PgRoleAssignmentRepository, PgRoleQueryRepository},
     outbox::PgSecurityEventOutbox,
+    jobs::PgDurableJobQueue,
     sessions::{PgSessionRepository, SystemSessionClock, UuidSessionTokenIssuer},
 };
 
@@ -1011,4 +1012,98 @@ async fn account_linking_audit_and_privileged_roles_are_enforced_in_postgres() {
         .rollback()
         .await
         .expect("release integration-test lock");
+}
+
+#[tokio::test]
+async fn durable_jobs_are_idempotent_leased_and_dead_lettered() {
+    let database_url = std::env::var("DATABASE_URL")
+        .expect("DATABASE_URL must point to a disposable test database");
+    let pool = PgPoolOptions::new()
+        .max_connections(4)
+        .connect(&database_url)
+        .await
+        .expect("connect to test PostgreSQL");
+    let mut test_lock = pool
+        .begin()
+        .await
+        .expect("begin durable-job integration-test lock");
+    sqlx::query("SELECT pg_advisory_xact_lock(741234, 20270101)")
+        .execute(&mut *test_lock)
+        .await
+        .expect("serialize PostgreSQL integration tests");
+
+    let migrations_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
+    let migrator = sqlx::migrate::Migrator::new(migrations_dir.as_path())
+        .await
+        .expect("load SQL migrations");
+    migrator.run(&pool).await.expect("apply migrations");
+
+    let queue = PgDurableJobQueue::new(pool.clone());
+    let dedupe_key = format!("sync-test:{}", uuid::Uuid::new_v4());
+    let first_id = queue
+        .enqueue(
+            "sync",
+            "sync.account",
+            &serde_json::json!({"account_id":"synthetic"}),
+            &dedupe_key,
+            chrono::Utc::now(),
+            2,
+        )
+        .await
+        .expect("enqueue synthetic sync job");
+    let duplicate_id = queue
+        .enqueue(
+            "sync",
+            "sync.account",
+            &serde_json::json!({"account_id":"synthetic"}),
+            &dedupe_key,
+            chrono::Utc::now(),
+            2,
+        )
+        .await
+        .expect("idempotent enqueue");
+    assert_eq!(first_id, duplicate_id, "dedupe key must return one job");
+
+    let claimed = queue
+        .claim("sync", 10, 60)
+        .await
+        .expect("claim sync job");
+    assert_eq!(claimed.len(), 1);
+    assert_eq!(claimed[0].id(), first_id);
+    assert_eq!(claimed[0].attempts(), 1);
+    assert!(format!("{:?}", claimed[0]).contains("[REDACTED]"));
+    assert!(queue.claim("sync", 10, 60).await.expect("no duplicate claim").is_empty());
+    assert!(queue.complete(&claimed[0]).await.expect("complete owned lease"));
+    assert!(!queue.complete(&claimed[0]).await.expect("old lease cannot complete twice"));
+
+    let dead_key = format!("sync-dead-test:{}", uuid::Uuid::new_v4());
+    queue
+        .enqueue(
+            "sync",
+            "sync.account",
+            &serde_json::json!({"account_id":"synthetic"}),
+            &dead_key,
+            chrono::Utc::now(),
+            1,
+        )
+        .await
+        .expect("enqueue one-attempt job");
+    let dead_claim = queue
+        .claim("sync", 10, 60)
+        .await
+        .expect("claim one-attempt job")
+        .into_iter()
+        .find(|job| job.job_type() == "sync.account")
+        .expect("one-attempt job is available");
+    assert!(queue.retry(&dead_claim, "temporary_failure", 1).await.expect("dead-letter exhausted job"));
+    let dead_status: String = sqlx::query_scalar(
+        "SELECT status FROM app.durable_jobs WHERE id = $1",
+    )
+    .bind(dead_claim.id())
+    .fetch_one(&pool)
+    .await
+    .expect("read dead-letter status");
+    assert_eq!(dead_status, "dead");
+
+    test_lock.rollback().await.expect("release durable-job test lock");
 }
