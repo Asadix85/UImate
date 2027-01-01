@@ -75,12 +75,12 @@ impl PgRoleAssignmentRepository {
 
 #[allow(clippy::manual_async_fn)]
 impl RoleAssignmentRepository for PgRoleAssignmentRepository {
-    fn grant<'a>(
-        &'a self,
+    fn grant(
+        &self,
         actor: UserId,
         target: UserId,
         role: PrivilegedRole,
-    ) -> impl std::future::Future<Output = Result<RoleChangeOutcome, RoleRepositoryError>> + Send + 'a
+    ) -> impl std::future::Future<Output = Result<RoleChangeOutcome, RoleRepositoryError>> + Send + '_
     {
         async move {
             let mut tx = self.pool.begin().await.map_err(storage_error)?;
@@ -128,8 +128,8 @@ impl RoleAssignmentRepository for PgRoleAssignmentRepository {
         }
     }
 
-    fn revoke<'a>(
-        &'a self,
+    fn revoke(
+        &self,
         actor: UserId,
         target: UserId,
         role: PrivilegedRole,
