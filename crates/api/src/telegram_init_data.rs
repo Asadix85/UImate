@@ -116,6 +116,26 @@ impl TelegramInitDataVerifier {
         let expected_hash = decode_hex_digest(&supplied_hash)
             .ok_or(TelegramInitDataError::InvalidPayload)?;
 
+        let data_check_string = fields
+            .iter()
+            .map(|(key, value)| format!("{key}={value}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        let mut secret_mac = Hmac::<Sha256>::new_from_slice(b"WebAppData")
+            .map_err(|_| TelegramInitDataError::InvalidConfiguration)?;
+        secret_mac.update(self.bot_token.as_bytes());
+        let secret_key = secret_mac.finalize().into_bytes();
+
+        let mut signature_mac = Hmac::<Sha256>::new_from_slice(&secret_key)
+            .map_err(|_| TelegramInitDataError::InvalidConfiguration)?;
+        signature_mac.update(data_check_string.as_bytes());
+        signature_mac
+            .verify_slice(&expected_hash)
+            .map_err(|_| TelegramInitDataError::InvalidSignature)?;
+
+        // Interpret identity and freshness claims only after authenticating the
+        // complete query string, avoiding useful error distinctions for forged data.
         let auth_date_raw = fields
             .get("auth_date")
             .ok_or(TelegramInitDataError::InvalidPayload)?;
@@ -141,24 +161,6 @@ impl TelegramInitDataVerifier {
         if user.id == 0 {
             return Err(TelegramInitDataError::InvalidPayload);
         }
-
-        let data_check_string = fields
-            .iter()
-            .map(|(key, value)| format!("{key}={value}"))
-            .collect::<Vec<_>>()
-            .join("\n");
-
-        let mut secret_mac = Hmac::<Sha256>::new_from_slice(b"WebAppData")
-            .map_err(|_| TelegramInitDataError::InvalidConfiguration)?;
-        secret_mac.update(self.bot_token.as_bytes());
-        let secret_key = secret_mac.finalize().into_bytes();
-
-        let mut signature_mac = Hmac::<Sha256>::new_from_slice(&secret_key)
-            .map_err(|_| TelegramInitDataError::InvalidConfiguration)?;
-        signature_mac.update(data_check_string.as_bytes());
-        signature_mac
-            .verify_slice(&expected_hash)
-            .map_err(|_| TelegramInitDataError::InvalidSignature)?;
 
         Ok(TelegramIdentity {
             user_id: user.id,
