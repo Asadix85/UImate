@@ -151,7 +151,10 @@ async fn require_session(
         Ok(None) => return error(StatusCode::UNAUTHORIZED, "unauthenticated"),
         Err(_) => {
             tracing::error!("session resolution failed");
-            return error(StatusCode::SERVICE_UNAVAILABLE, "authentication_unavailable");
+            return error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "authentication_unavailable",
+            );
         }
     };
 
@@ -221,7 +224,10 @@ pub async fn rotate_session(
         }
         Err(_) => {
             tracing::error!("session rotation failed");
-            error(StatusCode::SERVICE_UNAVAILABLE, "authentication_unavailable")
+            error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "authentication_unavailable",
+            )
         }
     }
 }
@@ -253,7 +259,10 @@ pub async fn logout(
         Ok(_) => clear_cookie(StatusCode::NO_CONTENT.into_response()),
         Err(_) => {
             tracing::error!("session logout failed");
-            error(StatusCode::SERVICE_UNAVAILABLE, "authentication_unavailable")
+            error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "authentication_unavailable",
+            )
         }
     }
 }
@@ -285,7 +294,10 @@ pub async fn logout_all(
         Ok(_) => clear_cookie(StatusCode::NO_CONTENT.into_response()),
         Err(_) => {
             tracing::error!("global session revocation failed");
-            error(StatusCode::SERVICE_UNAVAILABLE, "authentication_unavailable")
+            error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "authentication_unavailable",
+            )
         }
     }
 }
@@ -334,12 +346,8 @@ fn origin_is_allowed(headers: &HeaderMap, expected_origin: Option<&str>) -> bool
 
 fn normalize_allowed_origin(value: &str) -> Option<String> {
     let parsed = Url::parse(value).ok()?;
-    let local_development = matches!(
-        parsed.host_str(),
-        Some("localhost" | "127.0.0.1" | "[::1]")
-    );
-    if (parsed.scheme() != "https"
-        && !(parsed.scheme() == "http" && local_development))
+    let local_development = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    if (parsed.scheme() != "https" && !(parsed.scheme() == "http" && local_development))
         || parsed.host_str().is_none()
         || !parsed.username().is_empty()
         || parsed.password().is_some()
@@ -385,7 +393,13 @@ fn clear_cookie(mut response: Response) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use axum::{http::{HeaderMap, HeaderValue, header::{COOKIE, ORIGIN}}, response::IntoResponse};
+    use axum::{
+        http::{
+            HeaderMap, HeaderValue,
+            header::{COOKIE, ORIGIN},
+        },
+        response::IntoResponse,
+    };
 
     use super::{normalize_allowed_origin, origin_is_allowed, read_session_cookie};
 
@@ -397,7 +411,9 @@ mod tests {
             HeaderValue::from_static("theme=dark; __Host-uimate_session=abc123"),
         );
         assert_eq!(
-            read_session_cookie(&headers).expect("valid cookie").as_deref(),
+            read_session_cookie(&headers)
+                .expect("valid cookie")
+                .as_deref(),
             Some("abc123")
         );
     }
@@ -420,7 +436,10 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(ORIGIN, HeaderValue::from_static("https://uimate.example"));
         assert!(origin_is_allowed(&headers, Some("https://uimate.example")));
-        assert!(!origin_is_allowed(&headers, Some("https://attacker.example")));
+        assert!(!origin_is_allowed(
+            &headers,
+            Some("https://attacker.example")
+        ));
         assert!(!origin_is_allowed(&headers, None));
         headers.remove(ORIGIN);
         assert!(!origin_is_allowed(&headers, Some("https://uimate.example")));
@@ -432,13 +451,9 @@ mod tests {
             normalize_allowed_origin("https://uimate.example/path"),
             None
         );
+        assert_eq!(normalize_allowed_origin("http://uimate.example"), None);
         assert_eq!(
-            normalize_allowed_origin("http://uimate.example"),
-            None
-        );
-        assert_eq!(
-            normalize_allowed_origin("http://localhost:3000")
-                .as_deref(),
+            normalize_allowed_origin("http://localhost:3000").as_deref(),
             Some("http://localhost:3000")
         );
     }
@@ -475,5 +490,4 @@ mod tests {
         assert!(cookie.contains("HttpOnly"));
         assert!(cookie.contains("Secure"));
     }
-
 }
