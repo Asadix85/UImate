@@ -2,6 +2,9 @@
 
 #![forbid(unsafe_code)]
 
+use std::collections::HashMap;
+
+use serde_json::Value;
 use sqlx::{PgPool, Row};
 use uimate_application::connectors::{ConnectorRecord, SyncCursor, SyncResource};
 use uimate_domain::UserId;
@@ -13,8 +16,10 @@ pub struct SyncPageSummary {
     pub seen: u32,
     /// Number of records inserted for the first time.
     pub created: u32,
-    /// Number of records that already existed and were refreshed.
-    pub refreshed: u32,
+    /// Number of records whose normalized content changed.
+    pub updated: u32,
+    /// Number of records whose normalized content was unchanged.
+    pub unchanged: u32,
 }
 
 /// PostgreSQL connector-sync repository using the ordinary RLS runtime pool.
@@ -80,8 +85,9 @@ impl PgSyncRepository {
 
     /// Upserts a page and advances its checkpoint in the same transaction.
     ///
-    /// When has_more is true, a cursor is required. Replaying a page is safe
-    /// because connector records have a unique upstream identity per account/resource.
+    /// Replaying a page is safe because connector records have a unique upstream
+    /// identity per account/resource. A per-account/resource advisory lock keeps
+    /// the content comparison and upsert counters consistent across workers.
     ///
     /// # Errors
     /// Returns a database error when the run is not active, ownership fails or persistence fails.
@@ -125,12 +131,57 @@ impl PgSyncRepository {
             ));
         }
 
+        let lock_key = format!("{}:{}", connector_account_id, resource.as_str());
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(lock_key)
+            .execute(&mut *tx)
+            .await?;
+
+        let external_ids: Vec<String> = records
+            .iter()
+            .map(|record| record.external_id().to_owned())
+            .collect();
+        let existing = sqlx::query(
+            "SELECT external_id, payload::text AS payload_json, source_revision \
+             FROM app.connector_records \
+             WHERE user_id = $1 AND connector_account_id = $2 \
+               AND resource_type = $3 AND external_id = ANY($4)",
+        )
+        .bind(user_id.as_uuid())
+        .bind(connector_account_id)
+        .bind(resource.as_str())
+        .bind(&external_ids)
+        .fetch_all(&mut *tx)
+        .await?;
+
+        let mut existing_by_id: HashMap<String, (Value, Option<String>)> = HashMap::new();
+        for row in existing {
+            let external_id: String = row.try_get("external_id")?;
+            let payload_json: String = row.try_get("payload_json")?;
+            let payload = serde_json::from_str(&payload_json)
+                .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+            let revision: Option<String> = row.try_get("source_revision")?;
+            existing_by_id.insert(external_id, (payload, revision));
+        }
+
         let mut summary = SyncPageSummary {
             seen: u32::try_from(records.len()).unwrap_or(u32::MAX),
             ..SyncPageSummary::default()
         };
         for record in records {
-            let inserted = sqlx::query_scalar::<_, bool>(
+            let payload: Value = serde_json::from_str(record.payload_json())
+                .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+            match existing_by_id.get(record.external_id()) {
+                None => summary.created += 1,
+                Some((old_payload, old_revision))
+                    if old_payload != &payload || old_revision.as_deref() != record.revision() =>
+                {
+                    summary.updated += 1;
+                }
+                Some(_) => summary.unchanged += 1,
+            }
+
+            sqlx::query(
                 "INSERT INTO app.connector_records \
                  (user_id, connector_account_id, resource_type, external_id, source_revision, payload) \
                  VALUES ($1, $2, $3, $4, $5, $6::jsonb) \
@@ -140,8 +191,7 @@ impl PgSyncRepository {
                      updated_at = CASE \
                        WHEN app.connector_records.payload IS DISTINCT FROM EXCLUDED.payload \
                          OR app.connector_records.source_revision IS DISTINCT FROM EXCLUDED.source_revision \
-                       THEN now() ELSE app.connector_records.updated_at END \
-                 RETURNING (xmax = 0)",
+                       THEN now() ELSE app.connector_records.updated_at END",
             )
             .bind(user_id.as_uuid())
             .bind(connector_account_id)
@@ -149,16 +199,12 @@ impl PgSyncRepository {
             .bind(record.external_id())
             .bind(record.revision())
             .bind(record.payload_json())
-            .fetch_one(&mut *tx)
+            .execute(&mut *tx)
             .await?;
-            if inserted {
-                summary.created += 1;
-            } else {
-                summary.refreshed += 1;
-            }
         }
 
-        let cursor_json = next_cursor.map_or_else(|| "{}".to_owned(), |cursor| cursor.as_json().to_owned());
+        let cursor_json = next_cursor
+            .map_or_else(|| "{}".to_owned(), |cursor| cursor.as_json().to_owned());
         sqlx::query(
             "INSERT INTO app.sync_checkpoints \
              (user_id, connector_account_id, resource_type, cursor, last_successful_sync_at) \
@@ -182,14 +228,15 @@ impl PgSyncRepository {
              started_at = COALESCE(started_at, now()), \
              finished_at = CASE WHEN $2 THEN NULL ELSE now() END, \
              records_seen = records_seen + $3, records_created = records_created + $4, \
-             records_updated = records_updated + $5 \
-             WHERE id = $1 AND user_id = $6",
+             records_updated = records_updated + $5, records_unchanged = records_unchanged + $6 \
+             WHERE id = $1 AND user_id = $7",
         )
         .bind(run_id)
         .bind(has_more)
         .bind(i32::try_from(summary.seen).unwrap_or(i32::MAX))
         .bind(i32::try_from(summary.created).unwrap_or(i32::MAX))
-        .bind(i32::try_from(summary.refreshed).unwrap_or(i32::MAX))
+        .bind(i32::try_from(summary.updated).unwrap_or(i32::MAX))
+        .bind(i32::try_from(summary.unchanged).unwrap_or(i32::MAX))
         .bind(user_id.as_uuid())
         .execute(&mut *tx)
         .await?;
