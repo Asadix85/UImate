@@ -1,0 +1,387 @@
+//! PostgreSQL persistence for server-side passkey ceremonies and credentials.
+
+#![forbid(unsafe_code)]
+
+use chrono::{DateTime, Duration, Utc};
+use serde_json::Value;
+use sqlx::{PgPool, Postgres, Transaction};
+use uimate_domain::UserId;
+use uuid::Uuid;
+
+use crate::passkeys::{PasskeyProvider, PasskeyProviderError};
+
+/// Opaque passkey repository failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PasskeyRepositoryError;
+
+impl std::fmt::Display for PasskeyRepositoryError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("passkey persistence operation failed")
+    }
+}
+impl std::error::Error for PasskeyRepositoryError {}
+
+/// Browser-safe challenge response paired with a server-only database challenge ID.
+#[derive(Debug, Clone)]
+pub struct PasskeyCeremonyGrant {
+    challenge_id: Uuid,
+    response: Value,
+}
+
+impl PasskeyCeremonyGrant {
+    /// Returns the opaque ceremony identifier used by the callback.
+    #[must_use]
+    pub const fn challenge_id(&self) -> Uuid {
+        self.challenge_id
+    }
+
+    /// Returns the public WebAuthn options intended for the browser.
+    #[must_use]
+    pub const fn response(&self) -> &Value {
+        &self.response
+    }
+}
+
+/// PostgreSQL repository for passkey registration and authentication.
+#[derive(Clone)]
+pub struct PgPasskeyRepository {
+    pool: PgPool,
+}
+
+impl PgPasskeyRepository {
+    /// Creates a repository using the ordinary non-BYPASSRLS runtime pool.
+    #[must_use]
+    pub const fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+
+    async fn set_user_context(
+        transaction: &mut Transaction<'_, Postgres>,
+        user_id: UserId,
+    ) -> Result<(), PasskeyRepositoryError> {
+        sqlx::query("SELECT set_config('app.user_id', $1, true)")
+            .bind(user_id.as_uuid().to_string())
+            .execute(&mut **transaction)
+            .await
+            .map_err(storage_error)?;
+        Ok(())
+    }
+
+    /// Starts registration for an already authenticated user.
+    ///
+    /// The caller must derive `user_id` from the authenticated session and supply
+    /// a short expiry (normally five minutes). Ceremony state remains in PostgreSQL.
+    ///
+    /// # Errors
+    /// Returns an error for invalid expiry, WebAuthn failure or persistence failure.
+    pub async fn start_registration(
+        &self,
+        provider: &PasskeyProvider,
+        user_id: UserId,
+        user_name: &str,
+        display_name: &str,
+        expires_at: DateTime<Utc>,
+    ) -> Result<PasskeyCeremonyGrant, PasskeyRepositoryError> {
+        if !valid_challenge_expiry(expires_at) {
+            return Err(PasskeyRepositoryError);
+        }
+
+        let mut transaction = self.pool.begin().await.map_err(storage_error)?;
+        Self::set_user_context(&mut transaction, user_id).await?;
+
+        let exclude_credentials = sqlx::query_scalar::<_, Vec<u8>>(
+            "SELECT credential_id FROM app.passkey_credentials \
+             WHERE user_id = $1 AND revoked_at IS NULL",
+        )
+        .bind(user_id.as_uuid())
+        .fetch_all(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
+
+        let ceremony = provider
+            .start_registration(
+                user_id.as_uuid(),
+                user_name,
+                display_name,
+                Some(exclude_credentials),
+            )
+            .map_err(provider_error)?;
+
+        let challenge_id = sqlx::query_scalar::<_, Uuid>(
+            "INSERT INTO app.webauthn_challenges \
+             (user_id, challenge_hash, ceremony, origin, rp_id, state_payload, expires_at) \
+             VALUES ($1, $2, 'registration', $3, $4, $5, $6) RETURNING id",
+        )
+        .bind(user_id.as_uuid())
+        .bind(ceremony.challenge_hash())
+        .bind(provider.origin().as_str())
+        .bind(provider.rp_id())
+        .bind(ceremony.state_payload())
+        .bind(expires_at)
+        .fetch_one(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
+
+        transaction.commit().await.map_err(storage_error)?;
+        Ok(PasskeyCeremonyGrant {
+            challenge_id,
+            response: ceremony.response().clone(),
+        })
+    }
+
+    /// Verifies a browser registration response and stores the complete credential.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid, expired, consumed or mismatched ceremony.
+    pub async fn finish_registration(
+        &self,
+        provider: &PasskeyProvider,
+        user_id: UserId,
+        challenge_id: Uuid,
+        response: &Value,
+        nickname: Option<&str>,
+    ) -> Result<Uuid, PasskeyRepositoryError> {
+        let mut transaction = self.pool.begin().await.map_err(storage_error)?;
+        Self::set_user_context(&mut transaction, user_id).await?;
+
+        let state_payload = sqlx::query_scalar::<_, Value>(
+            "SELECT state_payload FROM app.webauthn_challenges \
+             WHERE id = $1 AND user_id = $2 AND ceremony = 'registration' \
+               AND consumed_at IS NULL AND expires_at > statement_timestamp() \
+             FOR UPDATE",
+        )
+        .bind(challenge_id)
+        .bind(user_id.as_uuid())
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(storage_error)?
+        .ok_or(PasskeyRepositoryError)?;
+
+        let credential = provider
+            .finish_registration(&state_payload, response)
+            .map_err(provider_error)?;
+        let record = PasskeyProvider::credential_record(&credential).map_err(provider_error)?;
+
+        let credential_id = sqlx::query_scalar::<_, Uuid>(
+            "INSERT INTO app.passkey_credentials \
+             (user_id, credential_id, sign_count, transports, backup_eligible, backup_state, nickname, credential_data) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+        )
+        .bind(user_id.as_uuid())
+        .bind(&record.credential_id)
+        .bind(record.sign_count)
+        .bind(&record.transports)
+        .bind(record.backup_eligible)
+        .bind(record.backup_state)
+        .bind(nickname)
+        .bind(&record.credential_data)
+        .fetch_one(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
+
+        let consumed = sqlx::query(
+            "UPDATE app.webauthn_challenges SET consumed_at = statement_timestamp() \
+             WHERE id = $1 AND user_id = $2 AND consumed_at IS NULL",
+        )
+        .bind(challenge_id)
+        .bind(user_id.as_uuid())
+        .execute(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
+        if consumed.rows_affected() != 1 {
+            return Err(PasskeyRepositoryError);
+        }
+
+        transaction.commit().await.map_err(storage_error)?;
+        Ok(credential_id)
+    }
+
+    /// Revokes one of the authenticated user's passkeys.
+    ///
+    /// # Errors
+    /// Returns an error if persistence fails.
+    pub async fn revoke_credential(
+        &self,
+        user_id: UserId,
+        credential_id: &[u8],
+    ) -> Result<bool, PasskeyRepositoryError> {
+        if credential_id.is_empty() || credential_id.len() > 1024 {
+            return Ok(false);
+        }
+        let mut transaction = self.pool.begin().await.map_err(storage_error)?;
+        Self::set_user_context(&mut transaction, user_id).await?;
+        let result = sqlx::query(
+            "UPDATE app.passkey_credentials SET revoked_at = statement_timestamp() \
+             WHERE user_id = $1 AND credential_id = $2 AND revoked_at IS NULL",
+        )
+        .bind(user_id.as_uuid())
+        .bind(credential_id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
+        transaction.commit().await.map_err(storage_error)?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    /// Starts authentication for an account's known, active passkeys.
+    ///
+    /// The public API must prevent account enumeration and must not reveal whether
+    /// the supplied account has passkeys. This repository is not an HTTP endpoint.
+    ///
+    /// # Errors
+    /// Returns an error if the account has no active passkeys or persistence fails.
+    pub async fn start_authentication(
+        &self,
+        provider: &PasskeyProvider,
+        user_id: UserId,
+        expires_at: DateTime<Utc>,
+    ) -> Result<PasskeyCeremonyGrant, PasskeyRepositoryError> {
+        if !valid_challenge_expiry(expires_at) {
+            return Err(PasskeyRepositoryError);
+        }
+
+        let mut transaction = self.pool.begin().await.map_err(storage_error)?;
+        Self::set_user_context(&mut transaction, user_id).await?;
+
+        let credential_payloads = sqlx::query_scalar::<_, Value>(
+            "SELECT credential_data FROM app.passkey_credentials \
+             WHERE user_id = $1 AND revoked_at IS NULL",
+        )
+        .bind(user_id.as_uuid())
+        .fetch_all(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
+
+        let credentials = credential_payloads
+            .into_iter()
+            .map(PasskeyProvider::credential_from_record)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(provider_error)?;
+        let ceremony = provider
+            .start_authentication(&credentials)
+            .map_err(provider_error)?;
+
+        let challenge_id = sqlx::query_scalar::<_, Uuid>(
+            "INSERT INTO app.webauthn_challenges \
+             (user_id, challenge_hash, ceremony, origin, rp_id, state_payload, expires_at) \
+             VALUES ($1, $2, 'authentication', $3, $4, $5, $6) RETURNING id",
+        )
+        .bind(user_id.as_uuid())
+        .bind(ceremony.challenge_hash())
+        .bind(provider.origin().as_str())
+        .bind(provider.rp_id())
+        .bind(ceremony.state_payload())
+        .bind(expires_at)
+        .fetch_one(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
+
+        transaction.commit().await.map_err(storage_error)?;
+        Ok(PasskeyCeremonyGrant {
+            challenge_id,
+            response: ceremony.response().clone(),
+        })
+    }
+
+    /// Verifies authentication, updates the matching credential and returns its user.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid, expired, consumed or mismatched ceremony.
+    pub async fn finish_authentication(
+        &self,
+        provider: &PasskeyProvider,
+        user_id: UserId,
+        challenge_id: Uuid,
+        response: &Value,
+    ) -> Result<UserId, PasskeyRepositoryError> {
+        let mut transaction = self.pool.begin().await.map_err(storage_error)?;
+        Self::set_user_context(&mut transaction, user_id).await?;
+
+        let state_payload = sqlx::query_scalar::<_, Value>(
+            "SELECT state_payload FROM app.webauthn_challenges \
+             WHERE id = $1 AND user_id = $2 AND ceremony = 'authentication' \
+               AND consumed_at IS NULL AND expires_at > statement_timestamp() \
+             FOR UPDATE",
+        )
+        .bind(challenge_id)
+        .bind(user_id.as_uuid())
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(storage_error)?
+        .ok_or(PasskeyRepositoryError)?;
+
+        let credential_payloads = sqlx::query_scalar::<_, Value>(
+            "SELECT credential_data FROM app.passkey_credentials \
+             WHERE user_id = $1 AND revoked_at IS NULL FOR UPDATE",
+        )
+        .bind(user_id.as_uuid())
+        .fetch_all(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
+        let mut credentials = credential_payloads
+            .into_iter()
+            .map(PasskeyProvider::credential_from_record)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(provider_error)?;
+
+        let matched_credential_id = provider
+            .finish_authentication(&state_payload, response, &mut credentials)
+            .map_err(provider_error)?;
+        let updated_credential = credentials
+            .iter()
+            .find(|credential| credential.cred_id().as_slice() == matched_credential_id.as_slice())
+            .ok_or(PasskeyRepositoryError)?;
+        let record =
+            PasskeyProvider::credential_record(updated_credential).map_err(provider_error)?;
+
+        let updated = sqlx::query(
+            "UPDATE app.passkey_credentials SET sign_count = $1, transports = $2, \
+             backup_eligible = $3, backup_state = $4, credential_data = $5, last_used_at = statement_timestamp() \
+             WHERE user_id = $6 AND credential_id = $7 AND revoked_at IS NULL",
+        )
+        .bind(record.sign_count)
+        .bind(&record.transports)
+        .bind(record.backup_eligible)
+        .bind(record.backup_state)
+        .bind(&record.credential_data)
+        .bind(user_id.as_uuid())
+        .bind(&record.credential_id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
+        if updated.rows_affected() != 1 {
+            return Err(PasskeyRepositoryError);
+        }
+
+        let consumed = sqlx::query(
+            "UPDATE app.webauthn_challenges SET consumed_at = statement_timestamp() \
+             WHERE id = $1 AND user_id = $2 AND consumed_at IS NULL",
+        )
+        .bind(challenge_id)
+        .bind(user_id.as_uuid())
+        .execute(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
+        if consumed.rows_affected() != 1 {
+            return Err(PasskeyRepositoryError);
+        }
+
+        transaction.commit().await.map_err(storage_error)?;
+        Ok(user_id)
+    }
+}
+
+fn valid_challenge_expiry(expires_at: DateTime<Utc>) -> bool {
+    let now = Utc::now();
+    expires_at > now && expires_at <= now + Duration::minutes(5)
+}
+
+fn provider_error(_error: PasskeyProviderError) -> PasskeyRepositoryError {
+    PasskeyRepositoryError
+}
+
+#[allow(clippy::needless_pass_by_value)]
+fn storage_error(error: sqlx::Error) -> PasskeyRepositoryError {
+    tracing::error!(error = %error, "passkey persistence operation failed");
+    PasskeyRepositoryError
+}

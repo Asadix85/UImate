@@ -13,8 +13,16 @@ pub mod account_links;
 pub mod audit;
 /// PostgreSQL durable job queue for connector synchronization.
 pub mod jobs;
+/// Institutional OpenID Connect authorization and identity verification.
+pub mod oidc;
+/// Encrypted, single-use institutional OIDC transaction persistence.
+pub mod oidc_transactions;
 /// Durable security-event outbox dispatcher.
 pub mod outbox;
+/// PostgreSQL passkey ceremony and credential repository.
+pub mod passkey_repository;
+/// Server-side WebAuthn passkey ceremony and credential verifier.
+pub mod passkeys;
 /// Dedicated privileged PostgreSQL role-management adapter.
 pub mod roles;
 /// PostgreSQL-backed session lifecycle adapter and secure token issuer.

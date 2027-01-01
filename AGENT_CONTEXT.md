@@ -396,3 +396,33 @@ If this file conflicts with an accepted ADR, the ADR controls the specific decis
 - [ ] No hosting provider/region, production secrets, database roles, monitoring, backup/restore drill or beta cohort has been provisioned.
 - [ ] Phase 7 is planning-only and cannot waive Phase 3–6 dependencies.
 - No production deployment, live university connection or beta release is authorized.
+
+
+### Phase 3.4 — passkey and institutional OIDC foundations (2027-01-01)
+
+Implementation branch: `phase-3.4/passkey-and-institutional-oidc`; Draft PR [#13](https://github.com/Asadix85/UImate/pull/13), stacked on Phase 3.3 / PR #12.
+
+- [x] Added `webauthn-rs 0.6.3` server-side passkey ceremony provider with RP/origin validation; production requires HTTPS and no RP/domain is hard-coded.
+- [x] Registration/authentication ceremony state is serialized only for server-side PostgreSQL persistence; browser receives only the public challenge response.
+- [x] Added PostgreSQL passkey repository for challenge persistence, one-time/expiry checks, credential persistence, authentication counter/state updates and credential revocation.
+- [x] Complete serialized WebAuthn credential is the verification source of truth; redundant COSE projection was removed rather than assuming a non-canonical serialization.
+- [x] Added bounded JSONB storage for ceremony state and credential data.
+- [x] Added institutional OIDC provider using authorization-code flow, PKCE, state, nonce and ID-token validation; stable identity is issuer + subject, never email.
+- [x] OIDC discovery/JWKS/token HTTP requests use HTTPS and an exact-host allowlist, no redirects, bounded response bodies and a 10-second timeout.
+- [x] Added XChaCha20-Poly1305 encryption for server-side PKCE verifier + nonce, with configuration/redirect-bound AAD; transaction state is hashed and consumed atomically.
+- [x] Renamed the OIDC encrypted column to `protocol_secrets_ciphertext` to reflect that it contains both PKCE verifier and nonce.
+- [x] CI dependency resolution completed successfully on head `7a7b693c5352976c6cfa3acb41814b5739904582`; 156 packages were resolved and the generated `Cargo.lock` was committed in `211d7b960270a4608c1a2a467e8c4c57069968b1`.
+- [x] Applied the exact rustfmt changes reported by that CI run to the affected Rust modules.
+- [x] Tightened passkey authentication challenge expiry to the same maximum five-minute window already enforced for registration; both ceremony types now share the bounded-expiry validator.
+- [x] Restored CI to locked dependency checks; temporary diagnostic steps were removed and `--locked` restored for Clippy/tests.
+- [x] First restored-workflow CI rerun passed `cargo fmt --check`; `cargo check` had passed in the earlier diagnostic run. Clippy then exposed nine lint issues (similar binding names, unused import, documentation formatting/missing docs, excessive function length and implicit Vec clones); Rust tests were skipped because Clippy failed.
+- [x] Fixed the reported Clippy issues: renamed the parsed redirect URL, removed the unused trait import, documented the provider type, added a narrowly scoped rationale-backed line-count allowance, corrected doc backticks and used explicit `Vec::clone()`.
+- [x] A second Clippy pass narrowed the remaining failure to one additional credential-ID `Vec::to_vec()` call; both credential-ID copies now use `.clone()`.
+- [x] Final PR CI run [53188661033](https://github.com/Asadix85/UImate/actions/runs/53188661033) passed on head `7b14989f9c852a288a339f6e81d6d6ba585dd740`: Rust formatting, Clippy with warnings denied, workspace Rust tests (including the configured PostgreSQL migration/session-boundary integration suite), frontend typecheck/build and production dependency audit.
+- [x] Final Security run [53188661038](https://github.com/Asadix85/UImate/actions/runs/53188661038) passed secret scanning and Rust dependency advisory audit.
+- [ ] Dedicated PostgreSQL integration coverage for passkey repository challenge/credential transactions and OIDC transaction consume/encryption remains to be added; current green suite does not prove those new repository paths end-to-end.
+- [ ] Add integration coverage for passkey repository transaction behavior and OIDC transaction persistence against disposable PostgreSQL where practical.
+- [ ] Wire public Axum auth routes, authenticated session middleware/cookie lifecycle, CSRF protections, OIDC callback state consumption and verified identity linking; these are not yet implemented.
+- [ ] Account-enumeration-safe passkey authentication endpoints, session issuance/rotation/revocation, recovery flows and identity lifecycle audit-outbox events remain outstanding.
+- No institution issuer, client ID/secret, redirect domain, RP ID or real student account is configured. No authentication endpoint is production-ready.
+- No merge, deployment or beta is authorized. Keep PR #13 Draft until its CI, integration/security coverage and dependent PR chain are reviewed.
