@@ -11,7 +11,7 @@ use std::{collections::HashSet, future::Future, io, pin::Pin, time::Duration};
 use openidconnect::{
     AccessTokenHash, AsyncHttpClient, AuthorizationCode, ClientId, ClientSecret, CsrfToken,
     HttpRequest, HttpResponse, IssuerUrl, Nonce, OAuth2TokenResponse, PkceCodeChallenge,
-    PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
+    PkceCodeVerifier, RedirectUrl, Scope,
     core::{CoreAuthenticationFlow, CoreClient, CoreProviderMetadata},
     reqwest,
 };
@@ -169,7 +169,7 @@ impl<'c> AsyncHttpClient<'c> for AllowlistedHttpClient {
     }
 }
 
-/// Trusted institutional OpenID Connect client.
+/// Trusted institutional `OpenID` Connect client.
 type AuthorizationStarter =
     dyn Fn() -> Result<OidcAuthorizationStart, OidcProviderError> + Send + Sync;
 type AuthorizationCompleter = dyn Fn(
@@ -180,6 +180,7 @@ type AuthorizationCompleter = dyn Fn(
     + Send
     + Sync;
 
+/// Server-configured institutional identity provider with validated endpoints.
 pub struct InstitutionalOidcProvider {
     start: Box<AuthorizationStarter>,
     complete: Box<AuthorizationCompleter>,
@@ -194,6 +195,7 @@ impl InstitutionalOidcProvider {
     ///
     /// # Errors
     /// Returns an error when configuration, discovery metadata or endpoints are invalid.
+    #[allow(clippy::too_many_lines)] // Keeps endpoint trust checks and client construction auditable in one place.
     pub async fn discover(
         issuer: &str,
         client_id: &str,
@@ -216,13 +218,13 @@ impl InstitutionalOidcProvider {
             return Err(OidcProviderError::InvalidConfiguration);
         }
 
-        let redirect_url =
+        let parsed_redirect_url =
             Url::parse(redirect_uri).map_err(|_| OidcProviderError::InvalidConfiguration)?;
-        if redirect_url.scheme() != "https"
-            || redirect_url.host_str().is_none()
-            || !redirect_url.username().is_empty()
-            || redirect_url.password().is_some()
-            || redirect_url.fragment().is_some()
+        if parsed_redirect_url.scheme() != "https"
+            || parsed_redirect_url.host_str().is_none()
+            || !parsed_redirect_url.username().is_empty()
+            || parsed_redirect_url.password().is_some()
+            || parsed_redirect_url.fragment().is_some()
         {
             return Err(OidcProviderError::InvalidConfiguration);
         }
@@ -253,7 +255,7 @@ impl InstitutionalOidcProvider {
         )
         .set_token_uri(token_endpoint)
         .set_redirect_uri(
-            RedirectUrl::new(redirect_url.to_string())
+            RedirectUrl::new(parsed_redirect_url.to_string())
                 .map_err(|_| OidcProviderError::InvalidConfiguration)?,
         );
 
