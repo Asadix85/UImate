@@ -1,9 +1,14 @@
+//! PostgreSQL integration test for the pre-context session authentication boundary.
+
 use std::{env, path::Path};
 
 use chrono::{Duration, Utc};
 use sqlx::{Row, postgres::PgPoolOptions};
 use uuid::Uuid;
 
+static MIGRATIONS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../migrations");
+
+#[allow(clippy::too_many_lines)]
 #[tokio::test]
 async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
     let Ok(database_url) = env::var("UIMATE_TEST_DATABASE_URL") else {
@@ -16,7 +21,6 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         .await
         .expect("connect to disposable PostgreSQL test database");
 
-    static MIGRATIONS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../migrations");
     let migrator = sqlx::migrate::Migrator::new(Path::new(MIGRATIONS_DIR))
         .await
         .expect("load repository migrations");
