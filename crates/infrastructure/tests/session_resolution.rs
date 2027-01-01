@@ -80,7 +80,7 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         .execute(&mut *transaction)
         .await
         .expect("grant runtime schema access");
-    sqlx::query("GRANT SELECT ON app.users, app.user_sessions TO uimate_runtime")
+    sqlx::query("GRANT SELECT ON app.users, app.user_sessions, app.external_identities TO uimate_runtime")
         .execute(&mut *transaction)
         .await
         .expect("grant ordinary runtime read privileges");
