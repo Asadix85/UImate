@@ -3,6 +3,7 @@
 use std::{env, net::SocketAddr};
 
 mod auth;
+mod passkey_auth;
 pub mod telegram_init_data;
 
 use axum::{
@@ -73,13 +74,22 @@ async fn ready(State(state): State<AppState>) -> Response {
         auth::current_session,
         auth::rotate_session,
         auth::logout,
-        auth::logout_all
+        auth::logout_all,
+        passkey_auth::start_authentication,
+        passkey_auth::finish_authentication
     ),
-    components(schemas(HealthResponse, auth::SessionResponse, auth::AuthErrorResponse)),
+    components(schemas(
+        HealthResponse,
+        auth::SessionResponse,
+        auth::AuthErrorResponse,
+        passkey_auth::AuthenticationStartResponse,
+        passkey_auth::FinishAuthenticationRequest,
+        passkey_auth::PasskeyAuthErrorResponse
+    )),
     info(
         title = "UImate API",
         version = "0.1.0",
-        description = "Health and authenticated session lifecycle endpoints for UImate."
+        description = "Health, authenticated session lifecycle and passkey sign-in endpoints for UImate."
     )
 )]
 struct ApiDoc;
@@ -117,6 +127,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
     let auth_state = auth::AuthState::new(database.clone(), app_origin.as_deref())?;
+    let passkey_state =
+        passkey_auth::PasskeyAuthState::from_env(database.clone(), app_origin.as_deref())?;
     let state = AppState { database };
     let app = Router::new()
         .route("/health/live", get(live))
@@ -124,6 +136,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/openapi.json", get(openapi))
         .with_state(state)
         .nest("/api/v1/auth", auth::router(auth_state))
+        .nest("/api/v1/passkey", passkey_auth::router(passkey_state))
         .layer(TraceLayer::new_for_http());
 
     let listener = TcpListener::bind(listen_addr).await?;
@@ -155,5 +168,7 @@ mod tests {
         assert!(paths.contains_key("/api/v1/auth/session/rotate"));
         assert!(paths.contains_key("/api/v1/auth/logout"));
         assert!(paths.contains_key("/api/v1/auth/logout-all"));
+        assert!(paths.contains_key("/api/v1/passkey/authentication/start"));
+        assert!(paths.contains_key("/api/v1/passkey/authentication/finish"));
     }
 }

@@ -97,7 +97,7 @@ GRANT INSERT ON app.security_event_outbox TO uimate_runtime;
 GRANT UPDATE (revoked_at, last_seen_at) ON app.user_sessions TO uimate_runtime;
 GRANT SELECT ON app.institutions, app.connector_configs, app.institution_sso_configs TO uimate_runtime;
 GRANT SELECT, INSERT ON app.passkey_credentials, app.recovery_codes TO uimate_runtime;
-GRANT UPDATE (sign_count, last_used_at, revoked_at, nickname) ON app.passkey_credentials TO uimate_runtime;
+GRANT UPDATE (sign_count, transports, backup_eligible, backup_state, credential_data, last_used_at, revoked_at, nickname) ON app.passkey_credentials TO uimate_runtime;
 GRANT UPDATE (used_at, revoked_at) ON app.recovery_codes TO uimate_runtime;
 GRANT SELECT, INSERT ON app.webauthn_challenges, app.oidc_auth_transactions TO uimate_runtime;
 GRANT UPDATE (consumed_at) ON app.webauthn_challenges, app.oidc_auth_transactions TO uimate_runtime;

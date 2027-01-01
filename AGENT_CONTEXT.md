@@ -2,9 +2,20 @@
 
 > **Read this file first before making any change to this repository.**
 >
-> Last updated: 2027-01-01  
-> Status: Phase 3 authentication implementation in progress; Phase 3.5 session lifecycle hardening underway  
+> Last updated: 2027-01-02  
+> Status: Phase 3.6 discoverable Passkey sign-in and atomic session issuance in progress; institutional OIDC sign-in and production auth gates remain open  
 > Product owner decisions in this file are authoritative unless superseded by a newer accepted ADR.
+
+## Current repository status — 2027-01-02
+
+- The dependency chain PRs #1–#9 and #11–#14 has been merged into `main` in dependency order. PR #10 remains a separate planning-only branch and is not part of the authentication dependency chain.
+- Current `main` head after merging PR #14: `69a0b27c223ad818f25fb07db11a1a74e5d76e6d`.
+- No production deployment, real institutional credentials, beta, or live LMS connection has been authorized.
+- Active implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
+- Phase 3.6 adds public discoverable-passkey sign-in routes and a PostgreSQL transaction that verifies the assertion, updates the credential counter, consumes the challenge, creates a session and appends both security events atomically.
+- Discoverable sign-in is opportunistic only: the current registration ceremony does not require resident/discoverable credentials. The product must retain an institutional OIDC or account-identifier fallback; do not claim every existing authenticator can use usernameless sign-in.
+- The ordinary runtime DB-role script now grants the exact credential columns required for counter/state persistence.
+- Phase 3.6 is not verified complete until final-SHA CI, Security and dedicated PostgreSQL/API integration tests pass. The current implementation has not been merged.
 
 ## 1. Mission
 
@@ -459,3 +470,25 @@ Draft PR [#14](https://github.com/Asadix85/UImate/pull/14) contains this slice a
 - [x] PostgreSQL tests verify account-link lifecycle event counts/redaction and OIDC encrypted-at-rest secrets, single-use consumption, replay rejection and audit events.
 - [ ] Institution SSO config/secret-manager loading, account provisioning policy, recovery and device-management UI remain unresolved.
 - This slice does not enable a production login flow, create users, merge identities, or authorize deployment. No merge/deploy/beta is authorized.
+
+
+### Phase 3.6 — discoverable Passkey sign-in and atomic session issuance (2027-01-02)
+
+Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
+
+- [x] Enabled the `webauthn-rs` `conditional-ui` feature and added server-side discoverable authentication state creation, user-handle/credential identification and assertion verification.
+- [x] Added a public API start/finish route pair under `/api/v1/passkey/authentication`; both require exact configured Origin equality, use no-store responses and cap request bodies at 32 KiB.
+- [x] WebAuthn RP ID/origin/name are loaded from environment variables. Partial configuration fails startup; all three absent disables the feature safely. Configured WebAuthn origin must equal normalized `APP_ORIGIN`.
+- [x] The start challenge is stored with no user association; the user and credential identifiers returned by the authenticator are treated as untrusted until cryptographic verification succeeds.
+- [x] On successful verification, credential counter/state update, one-time challenge consumption, session creation and `passkey.authenticated` + `session.created` outbox events share one PostgreSQL transaction.
+- [x] Session bearer tokens are hashed inside PostgreSQL and only returned in a host-only Secure/HttpOnly/SameSite=Lax cookie.
+- [x] Updated `infra/ops/provision-identity-roles.sql` to grant the runtime role the credential columns required for full WebAuthn credential-state persistence.
+- [ ] Final CI/Security on the latest branch SHA must pass; earlier CI attempt failed only on rustfmt, and the reported formatting changes have been applied. Do not infer the latest run's result.
+- [ ] Dedicated PostgreSQL integration tests for discoverable challenge persistence and the complete credential-update/session/outbox transaction remain required.
+- [ ] API integration tests for Origin rejection, disabled configuration, body-size handling, unauthenticated sign-in, cookie issuance and replay rejection remain required.
+- [ ] Rate limiting and abuse controls for public authentication start/finish routes remain required before production.
+- [ ] The current registration flow does not require resident/discoverable credentials. Discoverable sign-in is therefore opportunistic and must not be the only supported authentication path.
+- [ ] Institutional OIDC sign-in, institution configuration/secret resolution, account provisioning/recovery policy and account-identifier fallback remain outstanding.
+- [ ] No real institution config, RP domain, secret manager or production database role provisioning has been supplied or configured.
+- No production authentication flow is declared ready; no deployment or beta is authorized.
+

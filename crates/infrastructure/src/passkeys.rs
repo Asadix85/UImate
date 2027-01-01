@@ -12,8 +12,8 @@ use sha2::{Digest, Sha256};
 use url::Url;
 use uuid::Uuid;
 use webauthn_rs::prelude::{
-    CredentialID, Passkey, PasskeyAuthentication, PasskeyRegistration, PublicKeyCredential,
-    RegisterPublicKeyCredential, Webauthn, WebauthnBuilder,
+    CredentialID, DiscoverableAuthentication, Passkey, PasskeyAuthentication, PasskeyRegistration,
+    PublicKeyCredential, RegisterPublicKeyCredential, Webauthn, WebauthnBuilder,
 };
 
 /// Opaque failure returned by the passkey provider.
@@ -260,6 +260,77 @@ impl PasskeyProvider {
         matched_credential_id.ok_or(PasskeyProviderError::CredentialMismatch)
     }
 
+    /// Starts a usernameless discoverable-credential authentication ceremony.
+    ///
+    /// The paired state is server-only and must be persisted until the callback.
+    ///
+    /// # Errors
+    /// Returns an error if WebAuthn cannot create or serialize the ceremony.
+    pub fn start_discoverable_authentication(
+        &self,
+    ) -> Result<PasskeyCeremonyStart, PasskeyProviderError> {
+        let (response, state) = self
+            .webauthn
+            .start_discoverable_authentication()
+            .map_err(|_| PasskeyProviderError::CeremonyRejected)?;
+        let response =
+            serde_json::to_value(response).map_err(|_| PasskeyProviderError::Serialization)?;
+        let state_payload =
+            serde_json::to_value(state).map_err(|_| PasskeyProviderError::Serialization)?;
+        let challenge_hash = challenge_hash_from_response(&response)?;
+        Ok(PasskeyCeremonyStart {
+            response,
+            challenge_hash,
+            state_payload,
+        })
+    }
+
+    /// Identifies the account and credential named by a discoverable assertion.
+    ///
+    /// These values are untrusted hints until signature verification succeeds.
+    ///
+    /// # Errors
+    /// Returns an error when the response is malformed or lacks a valid user handle.
+    pub fn identify_discoverable_authentication(
+        &self,
+        response: &Value,
+    ) -> Result<(Uuid, Vec<u8>), PasskeyProviderError> {
+        let response: PublicKeyCredential = serde_json::from_value(response.clone())
+            .map_err(|_| PasskeyProviderError::Serialization)?;
+        let (user_id, credential_id) = self
+            .webauthn
+            .identify_discoverable_authentication(&response)
+            .map_err(|_| PasskeyProviderError::CeremonyRejected)?;
+        Ok((user_id, credential_id.to_vec()))
+    }
+
+    /// Verifies a discoverable assertion against its one matching stored credential.
+    ///
+    /// The returned credential contains the updated authenticator counter and state.
+    ///
+    /// # Errors
+    /// Returns an error if the state, assertion, user verification or credential is invalid.
+    pub fn finish_discoverable_authentication(
+        &self,
+        state_payload: &Value,
+        response: &Value,
+        credential: &Passkey,
+    ) -> Result<Passkey, PasskeyProviderError> {
+        let state: DiscoverableAuthentication = serde_json::from_value(state_payload.clone())
+            .map_err(|_| PasskeyProviderError::Serialization)?;
+        let response: PublicKeyCredential = serde_json::from_value(response.clone())
+            .map_err(|_| PasskeyProviderError::Serialization)?;
+        let result = self
+            .webauthn
+            .finish_discoverable_authentication_v2(&response, state, credential)
+            .map_err(|_| PasskeyProviderError::CeremonyRejected)?;
+        let mut updated = credential.clone();
+        if updated.update_credential(&result).is_none() {
+            return Err(PasskeyProviderError::CredentialMismatch);
+        }
+        Ok(updated)
+    }
+
     /// Converts a verified credential into its canonical database representation.
     ///
     /// # Errors
@@ -380,6 +451,17 @@ mod tests {
         let stored_again = serde_json::to_value(state).expect("state serialization");
         assert!(stored_again.is_object());
         assert_ne!(start.response(), &stored_again);
+    }
+
+    #[test]
+    fn discoverable_authentication_state_is_serialized_server_side() {
+        let start = provider()
+            .start_discoverable_authentication()
+            .expect("discoverable ceremony");
+        assert_eq!(start.challenge_hash().len(), 32);
+        assert!(start.response().pointer("/publicKey/challenge").is_some());
+        assert!(start.state_payload().is_object());
+        assert_ne!(start.response(), start.state_payload());
     }
 
     #[test]
