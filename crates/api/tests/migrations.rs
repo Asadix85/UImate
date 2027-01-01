@@ -25,6 +25,7 @@ use uimate_infrastructure::{
     audit::PgAuditWriter,
     jobs::{PgDurableJobQueue, PgDurableJobScheduler},
     outbox::PgSecurityEventOutbox,
+    passkey_repository::PgPasskeyRepository,
     roles::{PgRoleAssignmentRepository, PgRoleQueryRepository},
     sessions::{PgSessionRepository, SystemSessionClock, UuidSessionTokenIssuer},
     sync::PgSyncRepository,
@@ -142,6 +143,10 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .execute(&pool)
         .await
         .expect("grant only session revocation and last-seen updates");
+    sqlx::query("GRANT UPDATE (revoked_at) ON app.passkey_credentials TO uimate_rls_test")
+        .execute(&pool)
+        .await
+        .expect("grant only passkey revocation updates");
     sqlx::query("REVOKE INSERT, UPDATE, DELETE ON app.audit_events FROM uimate_rls_test")
         .execute(&pool)
         .await
@@ -388,6 +393,40 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
     assert!(
         session_service.create(second_user_id, None).await.is_err(),
         "suspended users must not receive new sessions"
+    );
+
+    let synthetic_credential_id = vec![1_u8, 2, 3, 4, 5];
+    let passkey_record_id: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO app.passkey_credentials (user_id, credential_id, credential_data)
+         VALUES ($1, $2, '{}'::jsonb) RETURNING id",
+    )
+    .bind(first_user_id.as_uuid())
+    .bind(&synthetic_credential_id)
+    .fetch_one(&pool)
+    .await
+    .expect("insert synthetic passkey credential");
+    let passkey_repository = PgPasskeyRepository::new(role_pool.clone());
+    assert!(
+        passkey_repository
+            .revoke_credential(first_user_id, &synthetic_credential_id)
+            .await
+            .expect("revoke passkey through least-privilege role"),
+        "active passkey should be revoked"
+    );
+    let passkey_event: (String, String, String) = sqlx::query_as(
+        "SELECT event_type, target_type, target_id FROM app.security_event_outbox WHERE dedupe_key = $1",
+    )
+    .bind(format!("passkey.revoked:{passkey_record_id}"))
+    .fetch_one(&pool)
+    .await
+    .expect("read passkey revocation outbox event");
+    assert_eq!(
+        passkey_event,
+        (
+            "passkey.revoked".to_owned(),
+            "passkey_credential".to_owned(),
+            passkey_record_id.to_string()
+        )
     );
 
     role_pool.close().await;
