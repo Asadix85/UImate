@@ -37,4 +37,4 @@ Implementation branch: `phase-4.1/worker-and-academic-core`
 
 ## Verification boundary
 
-The Phase 5 schema and application/persistence foundations are implemented. The integration test is added to the PostgreSQL migration suite, but this report does not claim CI success until the current branch's CI and Security workflows complete. No real student data, LMS credentials or production database were used.
+The Phase 5 schema and application/persistence foundations are implemented. The PostgreSQL integration suite passed on the current PR head. CI [53177654426](https://github.com/Asadix85/UImate/actions/runs/53177654426) passed Rust formatting, Clippy, Rust tests, PostgreSQL migration/RLS integration tests, frontend typecheck/build and pnpm audit. Security [53177654387](https://github.com/Asadix85/UImate/actions/runs/53177654387) passed Gitleaks and cargo-audit. No real student data, LMS credentials or production database were used.
