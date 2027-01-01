@@ -71,6 +71,9 @@ impl OidcAuthState {
         let expected_origin = app_origin
             .map(|origin| normalize_origin(origin).ok_or(OidcAuthConfigError))
             .transpose()?;
+        if callback_url.is_some() && expected_origin.is_none() {
+            return Err(OidcAuthConfigError);
+        }
         Ok(Self {
             pool,
             callback_url,
@@ -368,12 +371,7 @@ pub async fn callback(
             .await;
         return match outcome {
             Ok(CompleteLinkOutcome::Linked(_)) => {
-                let mut response = StatusCode::NO_CONTENT.into_response();
-                response.headers_mut().insert(
-                    axum::http::header::CACHE_CONTROL,
-                    HeaderValue::from_static("no-store"),
-                );
-                response
+                frontend_redirect(&state, Some("oidc=linked"))
             }
             Ok(CompleteLinkOutcome::IdentityAlreadyLinked) => {
                 failure(StatusCode::CONFLICT, "identity_link_conflict")
@@ -396,7 +394,12 @@ pub async fn callback(
     .fetch_optional(&state.pool)
     .await;
     match issued {
-        Ok(Some((_user_id, _session_id))) => session_cookie_response(token.expose()),
+        Ok(Some((_user_id, _session_id))) => {
+            let Some(destination) = state.expected_origin.as_deref() else {
+                return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
+            };
+            session_cookie_redirect(token.expose(), destination)
+        },
         Ok(None) => failure(StatusCode::FORBIDDEN, "account_not_linked"),
         Err(error) => {
             tracing::error!(error = %error, "OIDC session issuance failed");
@@ -517,15 +520,33 @@ fn provider_key_for_issuer(issuer: &str) -> String {
     format!("oidc.{}", Uuid::from_bytes(bytes).simple())
 }
 
-fn session_cookie_response(token: &str) -> Response {
+fn session_cookie_redirect(token: &str, destination: &str) -> Response {
     let cookie = format!(
         "{SESSION_COOKIE_NAME}={token}; Path=/; Max-Age={SESSION_LIFETIME_SECONDS}; HttpOnly; Secure; SameSite=Lax"
     );
     let Ok(value) = HeaderValue::from_str(&cookie) else {
         return failure(StatusCode::INTERNAL_SERVER_ERROR, "response_failed");
     };
-    let mut response = StatusCode::NO_CONTENT.into_response();
+    let mut response = Redirect::to(destination).into_response();
     response.headers_mut().insert(SET_COOKIE, value);
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store"),
+    );
+    response
+}
+
+fn frontend_redirect(state: &OidcAuthState, query: Option<&str>) -> Response {
+    let Some(origin) = state.expected_origin.as_deref() else {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
+    };
+    let Ok(mut destination) = Url::parse(origin) else {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
+    };
+    if let Some(query) = query {
+        destination.set_query(Some(query));
+    }
+    let mut response = Redirect::to(destination.as_str()).into_response();
     response.headers_mut().insert(
         axum::http::header::CACHE_CONTROL,
         HeaderValue::from_static("no-store"),
@@ -594,7 +615,8 @@ mod tests {
 
     #[test]
     fn oidc_session_cookie_is_secure_host_only_and_not_script_accessible() {
-        let response = super::session_cookie_response("0123456789abcdef");
+        let response =
+            super::session_cookie_redirect("0123456789abcdef", "https://uimate.example");
         let cookie = response
             .headers()
             .get(axum::http::header::SET_COOKIE)
