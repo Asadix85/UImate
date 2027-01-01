@@ -80,15 +80,15 @@ impl PgSecurityEventOutbox {
             let lease_token: uuid::Uuid = row.try_get("lease_token")?;
             let result = async {
                 let mut audit_tx = self.audit_pool.begin().await?;
-                let receipt = sqlx::query_scalar::<_, uuid::Uuid>(
+                let receipt = sqlx::query(
                     "INSERT INTO app.audit_delivery_receipts (source_outbox_id) \
-                     VALUES ($1) ON CONFLICT DO NOTHING RETURNING source_outbox_id",
+                     VALUES ($1) ON CONFLICT DO NOTHING",
                 )
                 .bind(id)
-                .fetch_optional(&mut *audit_tx)
+                .execute(&mut *audit_tx)
                 .await?;
 
-                if receipt.is_some() {
+                if receipt.rows_affected() == 1 {
                     sqlx::query(
                         "INSERT INTO app.audit_events \
                          (source_outbox_id, actor_user_id, action, target_type, target_id, \
