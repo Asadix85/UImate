@@ -1410,6 +1410,14 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
             .await
             .expect("query user B records under user A context");
     assert_eq!(cross_user_count, 0);
+    let hidden_academic_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM app.academic_courses WHERE user_id = $1")
+            .bind(user_b.as_uuid())
+            .fetch_one(&mut *user_scope)
+            .await
+            .expect("query another user's academic courses");
+    assert_eq!(hidden_academic_count, 0);
+
     let cross_user_insert = sqlx::query(
         "INSERT INTO app.connector_records \
          (user_id, connector_account_id, resource_type, external_id, payload) \
@@ -1423,26 +1431,33 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
         cross_user_insert.is_err(),
         "cross-user connector writes must be denied"
     );
-    let hidden_academic_count: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM app.academic_courses WHERE user_id = $1")
-            .bind(user_b.as_uuid())
-            .fetch_one(&mut *user_scope)
-            .await
-            .expect("query another user's academic courses");
-    assert_eq!(hidden_academic_count, 0);
+    user_scope
+        .rollback()
+        .await
+        .expect("rollback user-scoped connector transaction");
+
+    let mut task_scope = sync_pool
+        .begin()
+        .await
+        .expect("begin user-scoped academic write");
+    sqlx::query("SELECT set_config('app.user_id', $1, true)")
+        .bind(user_a.as_uuid().to_string())
+        .execute(&mut *task_scope)
+        .await
+        .expect("set user A academic context");
     let cross_user_task =
         sqlx::query("INSERT INTO app.manual_tasks (user_id, title) VALUES ($1, 'forged task')")
             .bind(user_b.as_uuid())
-            .execute(&mut *user_scope)
+            .execute(&mut *task_scope)
             .await;
     assert!(
         cross_user_task.is_err(),
         "cross-user academic task writes must be denied"
     );
-    user_scope
+    task_scope
         .rollback()
         .await
-        .expect("rollback user-scoped test transaction");
+        .expect("rollback user-scoped academic transaction");
 
     sync_pool.close().await;
     test_lock
