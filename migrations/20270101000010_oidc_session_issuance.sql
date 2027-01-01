@@ -32,18 +32,23 @@ BEGIN
         RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'invalid OIDC session request';
     END IF;
 
-    -- Lock the active user row so a concurrent suspension/deletion cannot race
-    -- the issuance of a new session.
     SELECT identity.user_id
       INTO v_user_id
       FROM app.external_identities AS identity
-      JOIN app.users AS account ON account.id = identity.user_id
      WHERE identity.provider = p_provider
-       AND identity.provider_subject = p_subject
-       AND account.status = 'active'
-     FOR UPDATE OF account;
+       AND identity.provider_subject = p_subject;
 
     IF v_user_id IS NULL THEN
+        RETURN;
+    END IF;
+
+    -- Serialize issuance with every account-status transition. The trigger below
+    -- takes this same lock before a status update is applied.
+    PERFORM pg_advisory_xact_lock(hashtextextended(v_user_id::text, 0));
+    IF NOT EXISTS (
+        SELECT 1 FROM app.users AS account
+         WHERE account.id = v_user_id AND account.status = 'active'
+    ) THEN
         RETURN;
     END IF;
 
@@ -82,3 +87,26 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION app.issue_oidc_session(text, text, text, timestamptz) FROM PUBLIC;
+
+-- Status changes and authentication issuance share a transaction-scoped lock,
+-- preventing a suspension from racing a new OIDC session.
+CREATE OR REPLACE FUNCTION app.lock_user_auth_state_transition()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, app
+AS $$
+BEGIN
+    IF NEW.status IS DISTINCT FROM OLD.status THEN
+        PERFORM pg_advisory_xact_lock(hashtextextended(OLD.id::text, 0));
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION app.lock_user_auth_state_transition() FROM PUBLIC;
+
+CREATE TRIGGER users_auth_state_transition_lock
+BEFORE UPDATE OF status ON app.users
+FOR EACH ROW
+EXECUTE FUNCTION app.lock_user_auth_state_transition();
