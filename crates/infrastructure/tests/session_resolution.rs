@@ -1,7 +1,7 @@
 use std::{env, path::PathBuf};
 
 use chrono::{Duration, Utc};
-use sqlx::{postgres::PgPoolOptions, Row};
+use sqlx::{Row, postgres::PgPoolOptions};
 use uuid::Uuid;
 
 #[tokio::test]
@@ -93,7 +93,13 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
     let expires = now + Duration::hours(1);
     for (user_id, token, created_at, expiry, revoked) in [
         (active_user, valid_token, now, expires, false),
-        (active_user, expired_token, now - Duration::hours(2), now - Duration::minutes(1), false),
+        (
+            active_user,
+            expired_token,
+            now - Duration::hours(2),
+            now - Duration::minutes(1),
+            false,
+        ),
         (active_user, revoked_token, now, expires, true),
         (suspended_user, suspended_token, now, expires, false),
     ] {
@@ -121,18 +127,25 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         .await
         .expect("query tenant table without user context")
         .get("count");
-    assert_eq!(visible_sessions, 0, "RLS must deny session rows before identity is known");
+    assert_eq!(
+        visible_sessions, 0,
+        "RLS must deny session rows before identity is known"
+    );
 
-    let resolved = sqlx::query(
-        "SELECT session_id, user_id, expires_at FROM app.resolve_session($1)",
-    )
-    .bind(valid_token)
-    .fetch_one(&mut *transaction)
-    .await
-    .expect("resolve valid token through restricted function");
+    let resolved =
+        sqlx::query("SELECT session_id, user_id, expires_at FROM app.resolve_session($1)")
+            .bind(valid_token)
+            .fetch_one(&mut *transaction)
+            .await
+            .expect("resolve valid token through restricted function");
     assert_eq!(resolved.get::<Uuid, _>("user_id"), active_user);
 
-    for token in [expired_token, revoked_token, suspended_token, "unknown-token"] {
+    for token in [
+        expired_token,
+        revoked_token,
+        suspended_token,
+        "unknown-token",
+    ] {
         let result = sqlx::query("SELECT session_id FROM app.resolve_session($1)")
             .bind(token)
             .fetch_optional(&mut *transaction)
@@ -141,6 +154,9 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         assert!(result.is_none(), "token must not resolve: {token}");
     }
 
-    transaction.rollback().await.expect("rollback all role and data fixtures");
+    transaction
+        .rollback()
+        .await
+        .expect("rollback all role and data fixtures");
     pool.close().await;
 }
