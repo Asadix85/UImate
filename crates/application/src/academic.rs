@@ -180,6 +180,7 @@ impl AcademicEventDraft {
     ///
     /// # Errors
     /// Returns an error for invalid text or an end before the start.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         title: impl Into<String>,
         description: Option<String>,
