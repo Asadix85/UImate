@@ -375,9 +375,7 @@ pub async fn callback(
             )
             .await;
         return match outcome {
-            Ok(CompleteLinkOutcome::Linked(_)) => {
-                frontend_redirect(&state, Some("oidc=linked"))
-            }
+            Ok(CompleteLinkOutcome::Linked(_)) => frontend_redirect(&state, Some("oidc=linked")),
             Ok(CompleteLinkOutcome::IdentityAlreadyLinked) => {
                 failure(StatusCode::CONFLICT, "identity_link_conflict")
             }
@@ -404,7 +402,7 @@ pub async fn callback(
                 return failure(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable");
             };
             session_cookie_redirect(token.expose(), destination)
-        },
+        }
         Ok(None) => failure(StatusCode::FORBIDDEN, "account_not_linked"),
         Err(error) => {
             tracing::error!(error = %error, "OIDC session issuance failed");
@@ -625,8 +623,7 @@ mod tests {
 
     #[test]
     fn oidc_session_cookie_is_secure_host_only_and_not_script_accessible() {
-        let response =
-            super::session_cookie_redirect("0123456789abcdef", "https://uimate.example");
+        let response = super::session_cookie_redirect("0123456789abcdef", "https://uimate.example");
         let cookie = response
             .headers()
             .get(axum::http::header::SET_COOKIE)
