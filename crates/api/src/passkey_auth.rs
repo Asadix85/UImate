@@ -21,7 +21,7 @@ use sqlx::PgPool;
 use uimate_application::sessions::SessionTokenIssuer;
 use uimate_infrastructure::{
     passkey_repository::PgPasskeyRepository,
-    passkeys::{PasskeyProvider, PasskeyProviderError},
+    passkeys::PasskeyProvider,
     sessions::UuidSessionTokenIssuer,
 };
 use url::Url;
@@ -137,7 +137,16 @@ pub fn router(state: PasskeyAuthState) -> Router {
         .with_state(state)
 }
 
-async fn start_authentication(
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/passkey/authentication/start",
+    responses(
+        (status = 200, description = "Public discoverable WebAuthn request options", body = AuthenticationStartResponse),
+        (status = 403, description = "Origin rejected", body = PasskeyAuthErrorResponse),
+        (status = 503, description = "Passkey authentication unavailable", body = PasskeyAuthErrorResponse)
+    )
+)]
+pub async fn start_authentication(
     State(state): State<PasskeyAuthState>,
     headers: HeaderMap,
 ) -> Response {
@@ -173,7 +182,18 @@ async fn start_authentication(
     }
 }
 
-async fn finish_authentication(
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/passkey/authentication/finish",
+    request_body = FinishAuthenticationRequest,
+    responses(
+        (status = 204, description = "Passkey verified and session cookie issued"),
+        (status = 401, description = "Authentication failed", body = PasskeyAuthErrorResponse),
+        (status = 403, description = "Origin rejected", body = PasskeyAuthErrorResponse),
+        (status = 503, description = "Passkey authentication unavailable", body = PasskeyAuthErrorResponse)
+    )
+)]
+pub async fn finish_authentication(
     State(state): State<PasskeyAuthState>,
     headers: HeaderMap,
     Json(request): Json<FinishAuthenticationRequest>,
