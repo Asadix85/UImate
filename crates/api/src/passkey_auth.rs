@@ -71,10 +71,9 @@ impl PasskeyAuthState {
             .map(|value| normalize_origin(value).ok_or(PasskeyAuthConfigError))
             .transpose()?;
         if let (Some(provider), Some(expected)) = (provider.as_deref(), expected_origin.as_deref())
+            && provider.origin().origin().ascii_serialization() != expected
         {
-            if provider.origin().origin().ascii_serialization() != expected {
-                return Err(PasskeyAuthConfigError);
-            }
+            return Err(PasskeyAuthConfigError);
         }
 
         Ok(Self {
@@ -162,30 +161,27 @@ pub async fn start_authentication(
     };
 
     let expires_at = Utc::now() + Duration::minutes(5);
-    match state
+    if let Ok(grant) = state
         .repository
         .start_discoverable_authentication(provider, expires_at)
         .await
     {
-        Ok(grant) => {
-            let body = AuthenticationStartResponse {
-                challenge_id: grant.challenge_id().to_string(),
-                public_key: grant.response().clone(),
-            };
-            let mut response = (StatusCode::OK, Json(body)).into_response();
-            response.headers_mut().insert(
-                axum::http::header::CACHE_CONTROL,
-                HeaderValue::from_static("no-store"),
-            );
-            response
-        }
-        Err(_) => {
-            tracing::error!("discoverable passkey challenge creation failed");
-            failure(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "authentication_unavailable",
-            )
-        }
+        let body = AuthenticationStartResponse {
+            challenge_id: grant.challenge_id().to_string(),
+            public_key: grant.response().clone(),
+        };
+        let mut response = (StatusCode::OK, Json(body)).into_response();
+        response.headers_mut().insert(
+            axum::http::header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        );
+        response
+    } else {
+        tracing::error!("discoverable passkey challenge creation failed");
+        failure(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "authentication_unavailable",
+        )
     }
 }
 
