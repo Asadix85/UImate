@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use serde_json::Value;
 use sqlx::{PgPool, Postgres, Transaction};
 use uimate_domain::UserId;
@@ -82,7 +82,7 @@ impl PgPasskeyRepository {
         display_name: &str,
         expires_at: DateTime<Utc>,
     ) -> Result<PasskeyCeremonyGrant, PasskeyRepositoryError> {
-        if expires_at <= Utc::now() {
+        if !valid_challenge_expiry(expires_at) {
             return Err(PasskeyRepositoryError);
         }
 
@@ -194,6 +194,33 @@ impl PgPasskeyRepository {
 
         transaction.commit().await.map_err(storage_error)?;
         Ok(credential_id)
+    }
+
+    /// Revokes one of the authenticated user's passkeys.
+    ///
+    /// # Errors
+    /// Returns an error if persistence fails.
+    pub async fn revoke_credential(
+        &self,
+        user_id: UserId,
+        credential_id: &[u8],
+    ) -> Result<bool, PasskeyRepositoryError> {
+        if credential_id.is_empty() || credential_id.len() > 1024 {
+            return Ok(false);
+        }
+        let mut transaction = self.pool.begin().await.map_err(storage_error)?;
+        Self::set_user_context(&mut transaction, user_id).await?;
+        let result = sqlx::query(
+            "UPDATE app.passkey_credentials SET revoked_at = statement_timestamp() \
+             WHERE user_id = $1 AND credential_id = $2 AND revoked_at IS NULL",
+        )
+        .bind(user_id.as_uuid())
+        .bind(credential_id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
+        transaction.commit().await.map_err(storage_error)?;
+        Ok(result.rows_affected() == 1)
     }
 
     /// Starts authentication for an account's known, active passkeys.
@@ -341,6 +368,11 @@ impl PgPasskeyRepository {
         transaction.commit().await.map_err(storage_error)?;
         Ok(user_id)
     }
+}
+
+fn valid_challenge_expiry(expires_at: DateTime<Utc>) -> bool {
+    let now = Utc::now();
+    expires_at > now && expires_at <= now + Duration::minutes(5)
 }
 
 fn provider_error(_error: PasskeyProviderError) -> PasskeyRepositoryError {
