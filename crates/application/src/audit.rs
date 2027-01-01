@@ -1,0 +1,96 @@
+//! Append-only audit event contract.
+
+#![forbid(unsafe_code)]
+
+use std::{fmt, future::Future};
+use uimate_domain::UserId;
+use uuid::Uuid;
+
+/// Outcome recorded for an auditable action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuditOutcome { Success, Denied, Failure }
+
+impl AuditOutcome {
+    /// Returns the stable database representation.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self { Self::Success => "success", Self::Denied => "denied", Self::Failure => "failure" }
+    }
+}
+
+/// A validated, privacy-conscious audit event.
+#[derive(Debug, Clone)]
+pub struct AuditEvent {
+    actor_user_id: Option<UserId>,
+    action: String,
+    target_type: Option<String>,
+    target_id: Option<String>,
+    outcome: AuditOutcome,
+    request_id: Option<Uuid>,
+    metadata_json: String,
+}
+
+impl AuditEvent {
+    /// Creates an event. Metadata must be a JSON object without secrets or raw personal data.
+    ///
+    /// # Errors
+    /// Returns InvalidEvent when a field exceeds the database contract.
+    pub fn new(
+        actor_user_id: Option<UserId>, action: impl Into<String>,
+        target_type: Option<String>, target_id: Option<String>,
+        outcome: AuditOutcome, request_id: Option<Uuid>, metadata_json: impl Into<String>,
+    ) -> Result<Self, AuditError> {
+        let action = action.into();
+        let metadata_json = metadata_json.into();
+        if action.trim().is_empty() || action.chars().count() > 120
+            || target_type.as_ref().is_some_and(|v| v.chars().count() > 80)
+            || target_id.as_ref().is_some_and(|v| v.chars().count() > 255)
+            || metadata_json.len() > 8192
+        { return Err(AuditError::InvalidEvent); }
+        Ok(Self { actor_user_id, action, target_type, target_id, outcome, request_id, metadata_json })
+    }
+
+    /// Returns the actor identifier.
+    #[must_use]
+    pub const fn actor_user_id(&self) -> Option<UserId> { self.actor_user_id }
+    /// Returns the action key.
+    #[must_use]
+    pub fn action(&self) -> &str { &self.action }
+    /// Returns the target type.
+    #[must_use]
+    pub fn target_type(&self) -> Option<&str> { self.target_type.as_deref() }
+    /// Returns the target identifier.
+    #[must_use]
+    pub fn target_id(&self) -> Option<&str> { self.target_id.as_deref() }
+    /// Returns the outcome.
+    #[must_use]
+    pub const fn outcome(&self) -> AuditOutcome { self.outcome }
+    /// Returns the request correlation identifier.
+    #[must_use]
+    pub const fn request_id(&self) -> Option<Uuid> { self.request_id }
+    /// Returns the JSON metadata object text.
+    #[must_use]
+    pub fn metadata_json(&self) -> &str { &self.metadata_json }
+}
+
+/// Audit persistence failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuditError { InvalidEvent, Persistence }
+
+impl fmt::Display for AuditError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::InvalidEvent => "audit event is invalid",
+            Self::Persistence => "audit event could not be persisted",
+        })
+    }
+}
+impl std::error::Error for AuditError {}
+
+/// Dedicated append-only audit persistence port.
+pub trait AuditWriter: Send + Sync {
+    /// Appends one event; implementations must not update or delete prior events.
+    fn append<'a>(
+        &'a self, event: &'a AuditEvent,
+    ) -> impl Future<Output = Result<(), AuditError>> + Send + 'a;
+}
