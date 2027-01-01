@@ -56,20 +56,27 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .expect("load SQL migrations");
     migrator.run(&pool).await.expect("apply migrations");
 
-    sqlx::query(
-        r"
-        DO $
-        BEGIN
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_rls_test') THEN
-                CREATE ROLE uimate_rls_test NOLOGIN;
-            END IF;
-        END
-        $;
-        ",
-    )
-    .execute(&pool)
-    .await
-    .expect("create non-superuser RLS test role");
+    let role_exists: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'uimate_rls_test')")
+            .fetch_one(&pool)
+            .await
+            .expect("check whether the RLS test role already exists");
+
+    if role_exists {
+        sqlx::query("DROP OWNED BY uimate_rls_test")
+            .execute(&pool)
+            .await
+            .expect("remove privileges from previous RLS test role");
+        sqlx::query("DROP ROLE uimate_rls_test")
+            .execute(&pool)
+            .await
+            .expect("drop previous RLS test role");
+    }
+
+    sqlx::query("CREATE ROLE uimate_rls_test NOLOGIN")
+        .execute(&pool)
+        .await
+        .expect("create non-superuser RLS test role");
 
     sqlx::query("GRANT USAGE ON SCHEMA app TO uimate_rls_test")
         .execute(&pool)
