@@ -712,6 +712,20 @@ mod tests {
     }
 
     #[test]
+    fn account_linking_requires_authentication_within_ten_minutes() {
+        let now = chrono::Utc::now();
+        assert!(super::is_recent_authentication(
+            now - chrono::Duration::minutes(5)
+        ));
+        assert!(!super::is_recent_authentication(
+            now - chrono::Duration::minutes(11)
+        ));
+        assert!(!super::is_recent_authentication(
+            now + chrono::Duration::minutes(1)
+        ));
+    }
+
+    #[test]
     fn protocol_key_requires_exact_32_byte_hex_encoding() {
         assert!(decode_protocol_key(&"a5".repeat(32)).is_some());
         assert!(decode_protocol_key("not-a-key").is_none());
