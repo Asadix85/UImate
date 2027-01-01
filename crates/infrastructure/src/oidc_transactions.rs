@@ -115,9 +115,10 @@ impl PgOidcTransactionRepository {
         let ciphertext =
             encrypt_protocol_secrets(&self.key, sso_config_id, redirect_uri, &secrets)?;
 
+        let mut transaction = self.pool.begin().await.map_err(storage_error)?;
         let id = sqlx::query_scalar::<_, Uuid>(
-            "INSERT INTO app.oidc_auth_transactions \
-             (sso_config_id, user_id, state_hash, nonce_hash, protocol_secrets_ciphertext, redirect_uri, expires_at) \
+            "INSERT INTO app.oidc_auth_transactions \\
+             (sso_config_id, user_id, state_hash, nonce_hash, protocol_secrets_ciphertext, redirect_uri, expires_at) \\
              VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
         )
         .bind(sso_config_id)
@@ -127,9 +128,22 @@ impl PgOidcTransactionRepository {
         .bind(ciphertext)
         .bind(redirect_uri)
         .bind(expires_at)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *transaction)
         .await
         .map_err(storage_error)?;
+
+        append_security_event(
+            &mut transaction,
+            user_id,
+            id,
+            "oidc.transaction_created",
+            "success",
+            &format!("oidc.transaction_created:{id}"),
+            serde_json::json!({"sso_config_id": sso_config_id, "account_link_flow": user_id.is_some()}),
+        )
+        .await?;
+
+        transaction.commit().await.map_err(storage_error)?;
 
         Ok(id)
     }
@@ -150,39 +164,102 @@ impl PgOidcTransactionRepository {
         }
         let state_hash = Sha256::digest(state.as_bytes()).to_vec();
         let mut transaction = self.pool.begin().await.map_err(storage_error)?;
-        let row = sqlx::query_as::<_, (Uuid, Option<Uuid>, Vec<u8>, Vec<u8>, String)>(
-            "UPDATE app.oidc_auth_transactions \
-             SET consumed_at = statement_timestamp() \
-             WHERE state_hash = $1 AND redirect_uri = $2 \
-               AND consumed_at IS NULL AND expires_at > statement_timestamp() \
-             RETURNING sso_config_id, user_id, nonce_hash, protocol_secrets_ciphertext, redirect_uri",
+        let row = sqlx::query_as::<
+            _,
+            (Uuid, Uuid, Option<Uuid>, Vec<u8>, Vec<u8>, String),
+        >(
+            "UPDATE app.oidc_auth_transactions \\
+             SET consumed_at = statement_timestamp() \\
+             WHERE state_hash = $1 AND redirect_uri = $2 \\
+               AND consumed_at IS NULL AND expires_at > statement_timestamp() \\
+             RETURNING id, sso_config_id, user_id, nonce_hash, protocol_secrets_ciphertext, redirect_uri",
         )
         .bind(state_hash)
         .bind(redirect_uri)
         .fetch_optional(&mut *transaction)
         .await
         .map_err(storage_error)?;
-        transaction.commit().await.map_err(storage_error)?;
 
-        let Some((sso_config_id, user_id, nonce_hash, ciphertext, stored_redirect_uri)) = row
+        let Some((id, sso_config_id, user_id, nonce_hash, ciphertext, stored_redirect_uri)) = row
         else {
+            transaction.commit().await.map_err(storage_error)?;
             return Ok(None);
         };
 
-        let secrets =
-            decrypt_protocol_secrets(&self.key, sso_config_id, &stored_redirect_uri, &ciphertext)?;
-        let actual_nonce_hash = Sha256::digest(secrets.nonce.as_bytes());
-        if actual_nonce_hash.as_slice() != nonce_hash.as_slice() {
-            return Err(OidcTransactionError);
-        }
-
-        Ok(Some(OidcTransactionGrant {
+        let secrets = decrypt_protocol_secrets(
+            &self.key,
             sso_config_id,
-            user_id,
-            pkce_verifier: secrets.pkce_verifier,
-            nonce: secrets.nonce,
-        }))
+            &stored_redirect_uri,
+            &ciphertext,
+        );
+        let verified_secrets = secrets.and_then(|secrets| {
+            let actual_nonce_hash = Sha256::digest(secrets.nonce.as_bytes());
+            if actual_nonce_hash.as_slice() != nonce_hash.as_slice() {
+                return Err(OidcTransactionError);
+            }
+            Ok(secrets)
+        });
+
+        match verified_secrets {
+            Ok(secrets) => {
+                append_security_event(
+                    &mut transaction,
+                    user_id,
+                    id,
+                    "oidc.transaction_consumed",
+                    "success",
+                    &format!("oidc.transaction_consumed:{id}"),
+                    serde_json::json!({"sso_config_id": sso_config_id, "account_link_flow": user_id.is_some()}),
+                )
+                .await?;
+                transaction.commit().await.map_err(storage_error)?;
+                Ok(Some(OidcTransactionGrant {
+                    sso_config_id,
+                    user_id,
+                    pkce_verifier: secrets.pkce_verifier,
+                    nonce: secrets.nonce,
+                }))
+            }
+            Err(_) => {
+                append_security_event(
+                    &mut transaction,
+                    user_id,
+                    id,
+                    "oidc.transaction_rejected",
+                    "denied",
+                    &format!("oidc.transaction_rejected:{id}"),
+                    serde_json::json!({"sso_config_id": sso_config_id, "reason": "protocol_secret_validation_failed"}),
+                )
+                .await?;
+                transaction.commit().await.map_err(storage_error)?;
+                Err(OidcTransactionError)
+            }
+        }
     }
+}
+
+async fn append_security_event(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user_id: Option<Uuid>,
+    transaction_id: Uuid,
+    event_type: &str,
+    outcome: &str,
+    dedupe_key: &str,
+    metadata: serde_json::Value,
+) -> Result<(), OidcTransactionError> {
+    sqlx::query(
+        "INSERT INTO app.security_event_outbox (event_type, actor_user_id, target_type, target_id, outcome, metadata, dedupe_key) VALUES ($1, $2, 'oidc_auth_transaction', $3, $4, $5, $6)",
+    )
+    .bind(event_type)
+    .bind(user_id)
+    .bind(transaction_id.to_string())
+    .bind(outcome)
+    .bind(metadata)
+    .bind(dedupe_key)
+    .execute(&mut **transaction)
+    .await
+    .map_err(storage_error)?;
+    Ok(())
 }
 
 fn encrypt_protocol_secrets(
