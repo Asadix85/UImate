@@ -109,7 +109,7 @@ pub struct FinishAuthenticationRequest {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AuthenticationStartResponse {
     /// Opaque challenge identifier required by the callback.
-    pub challenge_id: Uuid,
+    pub challenge_id: String,
     /// Public WebAuthn request options; never includes server ceremony state.
     pub public_key: Value,
 }
