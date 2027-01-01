@@ -47,11 +47,13 @@ pub struct OidcAuthorizationStart {
     /// Authorization URL to which the browser is redirected.
     pub authorization_url: Url,
     /// SHA-256 digest of OAuth state for one-time database lookup.
-    pub state_hash: Vec<u8>,
+    pub(crate) state_hash: Vec<u8>,
     /// SHA-256 digest of the OIDC nonce for one-time database lookup.
-    pub nonce_hash: Vec<u8>,
+    pub(crate) nonce_hash: Vec<u8>,
     /// PKCE verifier; encrypt before persisting and never return to the browser.
-    pub pkce_verifier: String,
+    pub(crate) pkce_verifier: String,
+    /// Raw OIDC nonce; encrypt before persisting and never return to the browser.
+    pub(crate) nonce: String,
 }
 
 impl std::fmt::Debug for OidcAuthorizationStart {
@@ -214,6 +216,7 @@ impl InstitutionalOidcProvider {
             state_hash: Sha256::digest(state.secret().as_bytes()).to_vec(),
             nonce_hash: Sha256::digest(nonce.secret().as_bytes()).to_vec(),
             pkce_verifier: pkce_verifier.secret().to_owned(),
+            nonce: nonce.secret().to_owned(),
         })
     }
 
