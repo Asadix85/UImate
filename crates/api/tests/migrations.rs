@@ -1430,12 +1430,11 @@ async fn sync_page_commit_is_idempotent_and_user_scoped() {
             .await
             .expect("query another user's academic courses");
     assert_eq!(hidden_academic_count, 0);
-    let cross_user_task = sqlx::query(
-        "INSERT INTO app.manual_tasks (user_id, title) VALUES ($1, 'forged task')",
-    )
-    .bind(user_b.as_uuid())
-    .execute(&mut *user_scope)
-    .await;
+    let cross_user_task =
+        sqlx::query("INSERT INTO app.manual_tasks (user_id, title) VALUES ($1, 'forged task')")
+            .bind(user_b.as_uuid())
+            .execute(&mut *user_scope)
+            .await;
     assert!(
         cross_user_task.is_err(),
         "cross-user academic task writes must be denied"
