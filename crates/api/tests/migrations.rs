@@ -75,12 +75,24 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .execute(&pool)
         .await
         .expect("grant schema usage");
+    sqlx::query("GRANT SELECT, INSERT, DELETE ON ALL TABLES IN SCHEMA app TO uimate_rls_test")
+        .execute(&pool)
+        .await
+        .expect("grant basic table privileges for RLS test");
+    sqlx::query("GRANT UPDATE ON app.user_profiles TO uimate_rls_test")
+        .execute(&pool)
+        .await
+        .expect("grant profile updates");
     sqlx::query(
-        "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA app TO uimate_rls_test",
+        "GRANT UPDATE (revoked_at, last_seen_at) ON app.user_sessions TO uimate_rls_test",
     )
     .execute(&pool)
     .await
-    .expect("grant table privileges for RLS test");
+    .expect("grant only session revocation and last-seen updates");
+    sqlx::query("GRANT UPDATE (consumed_at) ON app.account_link_challenges TO uimate_rls_test")
+        .execute(&pool)
+        .await
+        .expect("grant only challenge consumption updates");
     sqlx::query("GRANT EXECUTE ON FUNCTION app.current_user_id() TO uimate_rls_test")
         .execute(&pool)
         .await
@@ -107,6 +119,14 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .execute(&pool)
         .await
         .expect("create user B profile");
+
+    let session_a: String = sqlx::query_scalar(
+        "INSERT INTO app.user_sessions(user_id, token_hash, expires_at) VALUES ($1::uuid, decode(repeat('11', 32), 'hex'), now() + interval '1 day') RETURNING id::text",
+    )
+    .bind(&user_a)
+    .fetch_one(&pool)
+    .await
+    .expect("create synthetic session for user A");
 
     let mut owner_tx = pool.begin().await.expect("begin user A transaction");
     sqlx::query("SET LOCAL ROLE uimate_rls_test")
@@ -201,6 +221,32 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
         .rollback()
         .await
         .expect("rollback no-context transaction");
+
+    let mut session_tx = pool.begin().await.expect("begin session privilege transaction");
+    sqlx::query("SET LOCAL ROLE uimate_rls_test")
+        .execute(&mut *session_tx)
+        .await
+        .expect("assume non-superuser role for session privilege test");
+    sqlx::query("SELECT set_config('app.user_id', $1, true)")
+        .bind(&user_a)
+        .execute(&mut *session_tx)
+        .await
+        .expect("set user A context for session privilege test");
+
+    let extend_session = sqlx::query(
+        "UPDATE app.user_sessions SET expires_at = now() + interval '30 days' WHERE id = $1::uuid",
+    )
+    .bind(&session_a)
+    .execute(&mut *session_tx)
+    .await;
+    assert!(
+        extend_session.is_err(),
+        "ordinary users must not extend their own session expiry"
+    );
+    session_tx
+        .rollback()
+        .await
+        .expect("rollback session privilege transaction");
 
     pool.close().await;
 }
