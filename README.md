@@ -21,6 +21,8 @@ UImate brings courses, assignments, deadlines, calendars, university information
 - [Domain model and identity boundaries](docs/domain/README.md)
 - [Phase 4 progress](docs/PHASE_4_PROGRESS_REPORT.md)
 - [Phase 5 academic core progress](docs/PHASE_5_PROGRESS_REPORT.md)
+- [Phase 6 experience kickoff](docs/PHASE_6_KICKOFF.md)
+- [Phase 6 experience blueprint](docs/ux/PHASE_6_EXPERIENCE_BLUEPRINT.md)
 - [Canonical academic core ADR](docs/adr/0010-academic-core-projections.md)
 
 ## Approved direction
