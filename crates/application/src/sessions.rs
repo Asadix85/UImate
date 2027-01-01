@@ -125,7 +125,7 @@ impl SessionPolicy {
     ///
     /// # Errors
     ///
-    /// Returns SessionError::InvalidPolicy when the lifetime is not positive.
+    /// Returns `SessionError::InvalidPolicy` when the lifetime is not positive.
     pub fn new(lifetime: Duration) -> Result<Self, SessionError> {
         if lifetime <= Duration::zero() {
             return Err(SessionError::InvalidPolicy);
@@ -246,7 +246,7 @@ where
     ///
     /// # Errors
     ///
-    /// Returns InvalidSession when the current credential is no longer active,
+    /// Returns `InvalidSession` when the current credential is no longer active,
     /// or a persistence/policy error otherwise.
     pub async fn rotate(
         &self,
