@@ -56,20 +56,30 @@ impl SessionPrincipal {
     /// Creates a principal from a trusted session repository result.
     #[must_use]
     pub const fn new(id: SessionId, user_id: UserId, expires_at: DateTime<Utc>) -> Self {
-        Self { id, user_id, expires_at }
+        Self {
+            id,
+            user_id,
+            expires_at,
+        }
     }
 
     /// Returns the resolved session identifier.
     #[must_use]
-    pub const fn id(self) -> SessionId { self.id }
+    pub const fn id(self) -> SessionId {
+        self.id
+    }
 
     /// Returns the canonical UImate user identifier.
     #[must_use]
-    pub const fn user_id(self) -> UserId { self.user_id }
+    pub const fn user_id(self) -> UserId {
+        self.user_id
+    }
 
     /// Returns the session's absolute expiry instant.
     #[must_use]
-    pub const fn expires_at(self) -> DateTime<Utc> { self.expires_at }
+    pub const fn expires_at(self) -> DateTime<Utc> {
+        self.expires_at
+    }
 }
 
 /// Persistence boundary for session state transitions.
@@ -402,19 +412,29 @@ mod tests {
         fn resolve_session<'a>(
             &'a self,
             token: &'a str,
-        ) -> impl std::future::Future<Output = Result<Option<super::SessionPrincipal>, SessionRepositoryError>> + Send + 'a {
+        ) -> impl std::future::Future<
+            Output = Result<Option<super::SessionPrincipal>, SessionRepositoryError>,
+        > + Send
+        + 'a {
             async move {
                 if token.is_empty() || token.len() > 256 {
                     return Ok(None);
                 }
                 let sessions = self.0.lock().expect("memory lock");
-                Ok(sessions.iter().find(|session| {
-                    session.token == token && !session.revoked && session.expires_at > Utc::now()
-                }).map(|session| super::SessionPrincipal::new(
-                    session.id,
-                    session.user_id,
-                    session.expires_at,
-                )))
+                Ok(sessions
+                    .iter()
+                    .find(|session| {
+                        session.token == token
+                            && !session.revoked
+                            && session.expires_at > Utc::now()
+                    })
+                    .map(|session| {
+                        super::SessionPrincipal::new(
+                            session.id,
+                            session.user_id,
+                            session.expires_at,
+                        )
+                    }))
             }
         }
 
@@ -601,17 +621,51 @@ mod tests {
         assert_eq!(principal.id(), session_id);
         assert_eq!(principal.user_id(), user_id);
         assert_eq!(principal.expires_at(), expiry);
-        assert!(repository.resolve_session("unknown-token").await.expect("lookup").is_none());
-        assert!(repository.resolve_session("").await.expect("empty lookup").is_none());
+        assert!(
+            repository
+                .resolve_session("unknown-token")
+                .await
+                .expect("lookup")
+                .is_none()
+        );
+        assert!(
+            repository
+                .resolve_session("")
+                .await
+                .expect("empty lookup")
+                .is_none()
+        );
 
-        assert!(repository.revoke_session(user_id, "valid-token").await.expect("revoke"));
-        assert!(repository.resolve_session("valid-token").await.expect("lookup revoked").is_none());
+        assert!(
+            repository
+                .revoke_session(user_id, "valid-token")
+                .await
+                .expect("revoke")
+        );
+        assert!(
+            repository
+                .resolve_session("valid-token")
+                .await
+                .expect("lookup revoked")
+                .is_none()
+        );
 
         repository
-            .create_session(user_id, "expired-token", Utc::now() - Duration::minutes(1), None)
+            .create_session(
+                user_id,
+                "expired-token",
+                Utc::now() - Duration::minutes(1),
+                None,
+            )
             .await
             .expect("create expired session fixture");
-        assert!(repository.resolve_session("expired-token").await.expect("lookup expired").is_none());
+        assert!(
+            repository
+                .resolve_session("expired-token")
+                .await
+                .expect("lookup expired")
+                .is_none()
+        );
     }
 
     #[tokio::test]
