@@ -23,8 +23,8 @@ use uimate_infrastructure::{
     oidc_transactions::PgOidcTransactionRepository,
     sessions::UuidSessionTokenIssuer,
 };
-use utoipa::{IntoParams, ToSchema};
 use url::Url;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 const SESSION_COOKIE_NAME: &str = "__Host-uimate_session";
@@ -68,8 +68,13 @@ impl OidcAuthState {
 
     fn repositories(
         &self,
-    ) -> Result<(PgInstitutionSsoConfigRepository, PgOidcTransactionRepository), OidcAuthConfigError>
-    {
+    ) -> Result<
+        (
+            PgInstitutionSsoConfigRepository,
+            PgOidcTransactionRepository,
+        ),
+        OidcAuthConfigError,
+    > {
         let key = self.protocol_key.ok_or(OidcAuthConfigError)?;
         Ok((
             PgInstitutionSsoConfigRepository::new(self.pool.clone()),
