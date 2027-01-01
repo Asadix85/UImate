@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// A stable internal identifier for a UImate user.
+/// A stable internal identifier for a `UImate` user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct UserId(Uuid);
@@ -36,7 +36,7 @@ impl Default for UserId {
     }
 }
 
-/// A stable identifier for a UImate application session.
+/// A stable identifier for a `UImate` application session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct SessionId(Uuid);
@@ -98,7 +98,7 @@ impl Default for ExternalIdentityId {
     }
 }
 
-/// Lifecycle state for a UImate user.
+/// Lifecycle state for a `UImate` user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UserStatus {
@@ -154,6 +154,10 @@ impl ProviderKey {
     ///
     /// Keys are lowercase ASCII identifiers compatible with the database
     /// constraint: 2–64 characters, beginning with a lowercase letter or digit.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InvalidProviderKey`] when the value is outside that format.
     pub fn parse(value: impl Into<String>) -> Result<Self, InvalidProviderKey> {
         let value = value.into();
         let bytes = value.as_bytes();
