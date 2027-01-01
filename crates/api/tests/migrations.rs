@@ -1,6 +1,6 @@
 //! Integration tests for the PostgreSQL migration set.
 
-use std::{future::Future, path::PathBuf, str::FromStr};
+use std::{path::PathBuf, str::FromStr};
 
 use chrono::Duration;
 use sqlx::{
@@ -411,19 +411,16 @@ async fn row_level_security_is_user_scoped_and_fails_closed() {
 struct TestProviderVerifier;
 
 impl ProviderProofVerifier for TestProviderVerifier {
-    fn verify<'a>(
-        &'a self,
-        _provider: &'a ProviderKey,
-        challenge: &'a str,
-        proof: &'a str,
-    ) -> impl Future<Output = Result<VerifiedProviderSubject, ProviderVerificationError>> + Send + 'a
-    {
-        async move {
-            if proof != format!("verified:{challenge}") {
-                return Err(ProviderVerificationError::InvalidProof);
-            }
-            VerifiedProviderSubject::from_verified_provider("synthetic-provider-subject")
+    async fn verify(
+        &self,
+        _provider: &ProviderKey,
+        challenge: &str,
+        proof: &str,
+    ) -> Result<VerifiedProviderSubject, ProviderVerificationError> {
+        if proof != format!("verified:{challenge}") {
+            return Err(ProviderVerificationError::InvalidProof);
         }
+        VerifiedProviderSubject::from_verified_provider("synthetic-provider-subject")
     }
 }
 
