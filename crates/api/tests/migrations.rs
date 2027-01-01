@@ -418,10 +418,10 @@ impl ProviderProofVerifier for TestProviderVerifier {
         proof: &'a str,
     ) -> impl Future<Output = Result<VerifiedProviderSubject, ProviderVerificationError>> + Send + 'a
     {
-        let result = if proof != format!("verified:{challenge}") {
-            Err(ProviderVerificationError::InvalidProof)
-        } else {
+        let result = if proof == format!("verified:{challenge}") {
             VerifiedProviderSubject::from_verified_provider("synthetic-provider-subject")
+        } else {
+            Err(ProviderVerificationError::InvalidProof)
         };
         std::future::ready(result)
     }
