@@ -452,8 +452,14 @@ pub async fn create_manual_event(
         .create_manual_event(session.user_id(), &draft)
         .await
     {
-        Ok(id) => (StatusCode::CREATED, Json(CreatedIdResponse { id: id.to_string() })).into_response(),
-        Err(sqlx::Error::Database(database_error)) if database_error.code().as_deref() == Some("23503") => {
+        Ok(id) => (
+            StatusCode::CREATED,
+            Json(CreatedIdResponse { id: id.to_string() }),
+        )
+            .into_response(),
+        Err(sqlx::Error::Database(database_error))
+            if database_error.code().as_deref() == Some("23503") =>
+        {
             error(StatusCode::NOT_FOUND, "course_not_found")
         }
         Err(_) => unavailable(),
