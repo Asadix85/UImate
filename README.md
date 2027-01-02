@@ -20,6 +20,7 @@ UImate brings courses, assignments, deadlines, calendars, university information
 - [Phase 2 plan](docs/PHASE_2_PLAN.md)
 - [Domain model and identity boundaries](docs/domain/README.md)
 - [Phase 4 progress](docs/PHASE_4_PROGRESS_REPORT.md)
+- [Phase 4 worker runtime](docs/PHASE_4_WORKER_RUNTIME.md)
 - [Phase 5 academic core progress](docs/PHASE_5_PROGRESS_REPORT.md)
 - [Phase 6 experience kickoff](docs/PHASE_6_KICKOFF.md)
 - [Phase 6 experience blueprint](docs/ux/PHASE_6_EXPERIENCE_BLUEPRINT.md)
@@ -48,4 +49,4 @@ UImate starts with an empty PostgreSQL database. Existing users must establish a
 
 ## Project status
 
-**Phase 1 — complete. Phase 2 — implementation complete, review/merge pending. Phase 3 — durable security outbox and auth persistence foundations implemented; cryptographic authentication remains pending. Phase 4 — durable queue and sync foundations implemented; authorized LMS adapter remains pending. Phase 5 — academic core persistence and validated manual task/calendar flows implemented; authenticated API and frontend journeys remain pending. Phase 6 — responsive frontend shell and UX foundations implemented; API-backed journeys, Telegram integration and accessibility/browser verification remain pending. Phase 7 — operations and controlled-beta plan documented only; no production readiness is claimed.** No production deployment, live LMS connection or legacy system changes are authorized.
+**Backend implementation is in progress.** Phase 3 authentication foundations (Passkey and institutional OIDC) are being hardened. Phase 4 has PostgreSQL durable jobs, transactional sync persistence and an executable worker host; academic connector handlers and an authorized first-institution LMS adapter are still outstanding. Phase 5 academic persistence foundations exist, but authenticated academic API journeys are not complete. Phase 6 frontend shell exists, but it is not yet connected to the complete academic API. No production deployment, live LMS connection or beta is authorized.
