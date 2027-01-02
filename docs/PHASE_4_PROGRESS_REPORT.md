@@ -1,8 +1,9 @@
 # Phase 4 progress report — Connector and sync foundations
 
 Date: 2027-01-01  
-Implementation branch: `phase-3.1/durable-security-events`  
-Stacked PR: [#7](https://github.com/Asadix85/UImate/pull/7)
+Implementation branch: `phase-4/worker-runtime-main`  
+Current worker PR: [#18](https://github.com/Asadix85/UImate/pull/18)  
+Original durable queue foundation: [#7](https://github.com/Asadix85/UImate/pull/7)
 
 ## Implemented
 
@@ -21,6 +22,8 @@ Stacked PR: [#7](https://github.com/Asadix85/UImate/pull/7)
 - Integration test covers job deduplication, claim ownership, completion and dead-lettering.
 - Academic core foundations now project courses, assignments, announcements and calendar events into user-owned tables; manual tasks and manual events use validated inputs and append a change-feed entry atomically.
 - Phase 5 RLS integration checks verify that academic course reads and manual-task writes cannot cross user boundaries.
+- Executable `uimate-worker` host with separate least-privilege job/outbox/audit database pools, structured JSON logs, periodic security outbox dispatch, durable system queue claiming and graceful Ctrl+C shutdown.
+- Bounded outbox dispatch job payload parsing with unit tests; unknown job types are retried with a stable error code and eventually dead-lettered rather than silently acknowledged.
 
 ## First institution target
 
@@ -32,7 +35,7 @@ The public LMS page could not be inspected through the available web retrieval p
 
 - Concrete University of Isfahan LMS adapter.
 - Official/authorized API or vendor integration discovery and fixtures.
-- Worker handler registry and actual connector job processor.
+- [ ] Academic connector job handler registry and actual connector job processor.
 - Connector credential/session storage backed by a managed secret store.
 - Live sync execution and end-to-end browser journeys.
 - Academic domain projections beyond the generic connector-record envelope.
@@ -43,7 +46,12 @@ The public LMS page could not be inspected through the available web retrieval p
 No real university credentials, student identifiers, production LMS payloads or production database were used. Phase 4 is not complete; this branch contains the durable synchronization foundation and testable contracts only.
 
 
+## Worker runtime follow-up
+
+- Runtime guide: `docs/PHASE_4_WORKER_RUNTIME.md`.
+- No academic sync handler is registered yet, so the worker is not claimed to execute LMS synchronization.
+
 ## Verification
 
-- CI [53174252200](https://github.com/Asadix85/UImate/actions/runs/53174252200): connector contract tests, PostgreSQL job/outbox/sync integration tests, RLS checks, frontend build and dependency audit passed.
-- Security [53174252111](https://github.com/Asadix85/UImate/actions/runs/53174252111): Gitleaks and cargo-audit passed.
+- Earlier foundation verification: CI [53174252200](https://github.com/Asadix85/UImate/actions/runs/53174252200) and Security [53174252111](https://github.com/Asadix85/UImate/actions/runs/53174252111) passed.
+- Worker runtime verification at code SHA `89dfa5401060cf53815c8bd04950c8918cf9b09b`: CI [53318753075](https://github.com/Asadix85/UImate/actions/runs/53318753075) passed (format, Clippy, workspace tests, PostgreSQL integration and frontend build); Security [53318753172](https://github.com/Asadix85/UImate/actions/runs/53318753172) passed.
