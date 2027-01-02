@@ -542,3 +542,11 @@ Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
 - [ ] Verify CI and Security on the latest documentation-inclusive SHA before merge.
 - [ ] Public OIDC rate limiting, successful/rejected mocked-provider HTTP integration tests, and explicit account recovery/provisioning policy remain incomplete.
 - [ ] Official University of Isfahan OIDC metadata/credentials and an authorized sandbox remain external prerequisites. Do not invent these values or enable an unverified provider.
+
+
+### Phase 3.7 — follow-up Clippy correction (2027-01-02)
+
+- [x] Latest CI after the rustfmt repair reached Clippy; the only reported issues were two `uninlined_format_args` warnings in the new PostgreSQL account-link test.
+- [x] Corrected both format strings in `crates/infrastructure/src/account_links.rs`; commit `305e1f85674f7f8ec64d1a8eb91d689f0ec9e252`.
+- [x] Updated the Phase 3.7 progress report.
+- [ ] Re-run and verify all CI jobs, including PostgreSQL integration tests, and Security on the latest documentation-inclusive SHA before merging PR #16.
