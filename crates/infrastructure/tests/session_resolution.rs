@@ -156,10 +156,10 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
     .await
     .expect("insert linked OIDC identity fixtures");
 
-    let valid_token = "test-session-token-valid-0123456789012345";
-    let expired_token = "test-session-token-expired";
-    let revoked_token = "test-session-token-revoked";
-    let suspended_token = "test-session-token-suspended";
+    let valid_token = "testsessiontokenvalid0123456789012345";
+    let expired_token = "testsessiontokenexpired";
+    let revoked_token = "testsessiontokenrevoked";
+    let suspended_token = "testsessiontokensuspended";
     let now = Utc::now();
     let expires = now + Duration::hours(1);
     for (user_id, token, created_at, expiry, revoked) in [
@@ -222,7 +222,7 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         .execute(&mut *transaction)
         .await
         .expect("set user context for session rotation");
-    let rotated_token = "test-session-token-rotated-0123456789012345";
+    let rotated_token = "testsessiontokenrotated0123456789012345";
     let rotated_expiry = Utc::now() + Duration::days(29);
     let rotated_session = sqlx::query("SELECT session_id FROM app.rotate_session($1, $2, $3, $4)")
         .bind(valid_token)
