@@ -803,12 +803,12 @@ mod tests {
         .await
         .expect("create test institution");
         sqlx::query(
-            r#"INSERT INTO app.institution_sso_configs
+            r"INSERT INTO app.institution_sso_configs
                (id, institution_id, issuer_url, client_id, client_secret_ref, authorization_endpoint,
                 token_endpoint, jwks_uri, redirect_uri, allowed_audiences, enabled)
                VALUES ($1, $2, 'https://issuer.example.edu', 'uimate-test', 'env://UIMATE_TEST_SECRET',
                        'https://issuer.example.edu/authorize', 'https://issuer.example.edu/token',
-                       'https://issuer.example.edu/jwks', $3, ARRAY['uimate-test'], true)"#,
+                       'https://issuer.example.edu/jwks', $3, ARRAY['uimate-test'], true)",
         )
         .bind(config_id)
         .bind(institution_id)
