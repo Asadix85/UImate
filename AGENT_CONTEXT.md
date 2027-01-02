@@ -550,3 +550,13 @@ Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
 - [x] Corrected both format strings in `crates/infrastructure/src/account_links.rs`; commit `305e1f85674f7f8ec64d1a8eb91d689f0ec9e252`.
 - [x] Updated the Phase 3.7 progress report.
 - [ ] Re-run and verify all CI jobs, including PostgreSQL integration tests, and Security on the latest documentation-inclusive SHA before merging PR #16.
+
+
+### Phase 4 follow-up — executable worker host (2027-01-02)
+
+- [x] Added `crates/worker` to the Rust workspace with executable `uimate-worker`.
+- [x] Worker uses separate `JOB_DATABASE_URL`, `OUTBOX_DATABASE_URL` and `AUDIT_DATABASE_URL` pools with least-privilege roles.
+- [x] Added graceful Ctrl+C shutdown, structured logs, periodic security outbox dispatch, durable system queue claims and bounded outbox dispatch jobs.
+- [x] Added `docs/PHASE_4_WORKER_RUNTIME.md`, updated `.env.example`, README and Phase 4 report.
+- [ ] Verify workspace fmt/Clippy/tests and PostgreSQL integration on this branch.
+- [ ] Academic connector handlers, sync job execution, connector credential lifecycle and authorized institution adapter remain outstanding.
