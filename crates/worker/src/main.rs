@@ -86,8 +86,7 @@ async fn run_once(
 
     let leases = jobs.claim(QUEUE_NAME, CLAIM_LIMIT, LEASE_SECONDS).await?;
     for job in leases {
-        match job.job_type() {
-            "security.outbox.dispatch" => {
+        if job.job_type() == "security.outbox.dispatch" {
                 let limit = requested_outbox_limit(job.payload());
                 match outbox.dispatch_once(limit).await {
                     Ok(summary) => {
@@ -106,12 +105,11 @@ async fn run_once(
                     }
                 }
             }
-            _ => {
-                // Unknown job types are never silently acknowledged. They remain
-                // durable and eventually dead-letter after the configured attempts.
-                let _ = jobs.retry(&job, "handler_not_registered", 300).await?;
-                warn!("durable job has no registered handler");
-            }
+        } else {
+            // Unknown job types are never silently acknowledged. They remain
+            // durable and eventually dead-letter after the configured attempts.
+            let _ = jobs.retry(&job, "handler_not_registered", 300).await?;
+            warn!("durable job has no registered handler");
         }
     }
     Ok(())
