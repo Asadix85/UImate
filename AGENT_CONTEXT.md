@@ -550,3 +550,21 @@ Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
 - [x] Corrected both format strings in `crates/infrastructure/src/account_links.rs`; commit `305e1f85674f7f8ec64d1a8eb91d689f0ec9e252`.
 - [x] Updated the Phase 3.7 progress report.
 - [ ] Re-run and verify all CI jobs, including PostgreSQL integration tests, and Security on the latest documentation-inclusive SHA before merging PR #16.
+
+
+### Phase 3.7 follow-up — API callback test construction and verification (2027-01-02)
+
+- [x] Added a validated `OidcAuthorizationStart::from_server_material` constructor so API integration tests can create opaque server-side transaction material without reaching into private fields; it validates HTTPS authorization URLs and bounded state/nonce/PKCE lengths.
+- [x] Reworked the callback replay test to use that constructor and fixed the exact rustfmt differences found in CI.
+- [ ] Verify CI, PostgreSQL integration and Security on the final Phase 3.7 SHA before merging PR #16.
+- [ ] Do not call Phase 3.7 production-ready: mock-provider successful callback coverage, public OIDC rate limiting, provisioning/recovery decisions and official institution configuration remain open.
+
+### Phase 4 follow-up — executable worker host (2027-01-02)
+
+- [x] Created branch `phase-4/worker-runtime` stacked on the current Phase 3.7 head while its final CI run continues.
+- [x] Added `crates/worker` to the Rust workspace with an executable `uimate-worker` binary.
+- [x] Worker connects through separate `JOB_DATABASE_URL`, `OUTBOX_DATABASE_URL` and `AUDIT_DATABASE_URL` pools, using the least-privilege outbox-worker and audit-writer roles.
+- [x] Added graceful Ctrl+C shutdown, structured logs, periodic security outbox dispatch, durable system-queue claims, bounded outbox dispatch jobs and stable retry behavior for unknown job types.
+- [x] Added `docs/PHASE_4_WORKER_RUNTIME.md`, updated `.env.example`, README and Phase 4 progress report.
+- [ ] Verify workspace fmt/Clippy/tests and PostgreSQL integration on the Phase 4 branch.
+- [ ] Academic connector handler registry, real sync job execution, connector credential lifecycle and an authorized institution adapter remain outstanding. Do not mark Phase 4 complete.
