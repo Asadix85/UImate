@@ -95,8 +95,6 @@ impl AuthenticatedSession {
     }
 }
 
-
-
 impl fmt::Debug for AuthenticatedSession {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
