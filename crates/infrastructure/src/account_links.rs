@@ -446,7 +446,7 @@ fn storage_error(error: sqlx::Error) -> AccountLinkRepositoryError {
     tracing::error!(error = %error, "account-link persistence operation failed");
     AccountLinkRepositoryError
 }
- 
+
 #[cfg(test)]
 mod tests {
     use std::{env, path::Path};
@@ -477,7 +477,10 @@ mod tests {
         let migrator = sqlx::migrate::Migrator::new(Path::new(MIGRATIONS_DIR))
             .await
             .expect("load repository migrations");
-        migrator.run(&pool).await.expect("apply repository migrations");
+        migrator
+            .run(&pool)
+            .await
+            .expect("apply repository migrations");
 
         let user_id = Uuid::new_v4();
         let institution_id = Uuid::new_v4();
@@ -571,14 +574,17 @@ mod tests {
         .expect("count linked identity");
         assert_eq!(linked_count, 1);
 
-        let completion = sqlx::query(
-            "SELECT identity_linked_at FROM app.oidc_auth_transactions WHERE id = $1",
-        )
-        .bind(transaction_id)
-        .fetch_one(&pool)
-        .await
-        .expect("read one-time completion marker");
-        assert!(completion.get::<Option<chrono::DateTime<Utc>>, _>("identity_linked_at").is_some());
+        let completion =
+            sqlx::query("SELECT identity_linked_at FROM app.oidc_auth_transactions WHERE id = $1")
+                .bind(transaction_id)
+                .fetch_one(&pool)
+                .await
+                .expect("read one-time completion marker");
+        assert!(
+            completion
+                .get::<Option<chrono::DateTime<Utc>>, _>("identity_linked_at")
+                .is_some()
+        );
 
         sqlx::query("DELETE FROM app.security_event_outbox WHERE actor_user_id = $1")
             .bind(user_id)
