@@ -49,4 +49,5 @@ No real University of Isfahan issuer, client ID, endpoints, redirect registratio
 - Added the OIDC operations runbook in `ace357b7ab85637a7dea69a22bea95131a2e36a7`; final CI/Security for the latest branch SHA must be rechecked.
 - The first post-format CI reached Clippy and found two `uninlined_format_args` warnings in the new PostgreSQL account-link test; both were corrected in `305e1f85674f7f8ec64d1a8eb91d689f0ec9e252`.
 - Final CI/Security for the newest branch SHA remains required; no test result is inferred from earlier runs.
-- Do not mark this phase complete based on earlier commits. Verify the exact final branch SHA after all changes.
+- A PostgreSQL regression test exposed that migration `20270101000011_session_authentication_time.sql` had replaced the resolver without retaining the 14-day idle predicate. Restored the predicate in commit `e0d0f7f4c4fb025ed35250a2e01feb043d314212`; the existing idle-expiry integration assertion now guards this behavior.
+- Verify final CI/Security on the latest branch SHA; do not infer success from earlier runs.
