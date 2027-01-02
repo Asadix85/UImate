@@ -91,6 +91,12 @@ impl AuthenticatedSession {
     }
 }
 
+    pub(crate) fn origin_is_allowed(&self, headers: &HeaderMap) -> bool {
+        origin_is_allowed(headers, self.expected_origin.as_deref())
+    }
+
+
+
 impl fmt::Debug for AuthenticatedSession {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
