@@ -104,7 +104,6 @@ async fn run_once(
                         let _ = jobs.retry(&job, "outbox_dispatch_failed", 30).await?;
                     }
                 }
-            }
         } else {
             // Unknown job types are never silently acknowledged. They remain
             // durable and eventually dead-letter after the configured attempts.
