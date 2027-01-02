@@ -753,4 +753,155 @@ mod tests {
         assert!(first.starts_with("oidc."));
         assert!(!first.contains("example.edu"));
     }
+
+    
+    #[allow(clippy::too_many_lines)]
+    #[tokio::test]
+    async fn callback_consumes_state_before_handling_provider_error_and_rejects_replay() {
+        use chrono::{Duration, Utc};
+        use sha2::{Digest, Sha256};
+        use sqlx::postgres::PgPoolOptions;
+        use uimate_infrastructure::{
+            oidc::OidcAuthorizationStart,
+            oidc_transactions::PgOidcTransactionRepository,
+        };
+        use uuid::Uuid;
+
+        let Ok(database_url) = std::env::var("UIMATE_TEST_DATABASE_URL") else {
+            return;
+        };
+        let pool = PgPoolOptions::new()
+            .max_connections(4)
+            .connect(&database_url)
+            .await
+            .expect("connect to disposable PostgreSQL test database");
+        let mut test_lock = pool.begin().await.expect("begin OIDC API test lock");
+        sqlx::query("SELECT pg_advisory_xact_lock(741234, 20270101)")
+            .execute(&mut *test_lock)
+            .await
+            .expect("serialize OIDC integration test");
+
+        let migrations_dir =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
+        let migrator = sqlx::migrate::Migrator::new(migrations_dir.as_path())
+            .await
+            .expect("load repository migrations");
+        migrator.run(&pool).await.expect("apply repository migrations");
+
+        let institution_id = Uuid::new_v4();
+        let config_id = Uuid::new_v4();
+        let transaction_id;
+        let slug = format!("oidc-api-test-{}", Uuid::new_v4().simple());
+        let callback_url = "https://api.uimate.example/api/v1/oidc/callback";
+        sqlx::query(
+            "INSERT INTO app.institutions (id, slug, display_name) VALUES ($1, $2, 'OIDC API test')",
+        )
+        .bind(institution_id)
+        .bind(&slug)
+        .execute(&pool)
+        .await
+        .expect("create test institution");
+        sqlx::query(
+            "INSERT INTO app.institution_sso_configs \\
+             (id, institution_id, issuer_url, client_id, client_secret_ref, authorization_endpoint, \\
+              token_endpoint, jwks_uri, redirect_uri, allowed_audiences, enabled) \\
+             VALUES ($1, $2, 'https://issuer.example.edu', 'uimate-test', 'env://UIMATE_TEST_SECRET', \\
+                     'https://issuer.example.edu/authorize', 'https://issuer.example.edu/token', \\
+                     'https://issuer.example.edu/jwks', $3, ARRAY['uimate-test'], true)",
+        )
+        .bind(config_id)
+        .bind(institution_id)
+        .bind(callback_url)
+        .execute(&pool)
+        .await
+        .expect("create test SSO configuration");
+
+        let state_value = format!("state-{}", Uuid::new_v4().simple());
+        let nonce = format!("nonce-{}", Uuid::new_v4().simple());
+        let verifier = format!("pkce-{}", Uuid::new_v4().simple());
+        let start = OidcAuthorizationStart {
+            authorization_url: Url::parse("https://issuer.example.edu/authorize")
+                .expect("valid authorization URL"),
+            state_hash: Sha256::digest(state_value.as_bytes()).to_vec(),
+            nonce_hash: Sha256::digest(nonce.as_bytes()).to_vec(),
+            pkce_verifier: verifier,
+            nonce,
+        };
+        let transactions = PgOidcTransactionRepository::new(pool.clone(), &[0x42; 32])
+            .expect("valid OIDC protocol key");
+        transaction_id = transactions
+            .create(
+                config_id,
+                None,
+                &start,
+                callback_url,
+                Utc::now() + Duration::minutes(5),
+            )
+            .await
+            .expect("persist OIDC transaction");
+
+        let state = super::OidcAuthState {
+            pool: pool.clone(),
+            callback_url: Some(callback_url.to_owned()),
+            protocol_key: Some([0x42; 32]),
+            expected_origin: Some("https://uimate.example".to_owned()),
+        };
+        let invoke_callback = || {
+            super::callback(
+                axum::extract::State(state.clone()),
+                axum::extract::Query(super::OidcCallbackQuery {
+                    code: None,
+                    state: Some(state_value.clone()),
+                    error: Some("access_denied".to_owned()),
+                }),
+                axum::http::HeaderMap::new(),
+            )
+        };
+
+        let first = invoke_callback().await;
+        assert_eq!(first.status(), axum::http::StatusCode::UNAUTHORIZED);
+        let replay = invoke_callback().await;
+        assert_eq!(replay.status(), axum::http::StatusCode::UNAUTHORIZED);
+
+        let consumed: bool = sqlx::query_scalar(
+            "SELECT consumed_at IS NOT NULL FROM app.oidc_auth_transactions WHERE id = $1",
+        )
+        .bind(transaction_id)
+        .fetch_one(&pool)
+        .await
+        .expect("verify callback state was consumed");
+        assert!(consumed);
+        let consumed_events: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM app.security_event_outbox WHERE target_id = $1 AND event_type = 'oidc.transaction_consumed'",
+        )
+        .bind(transaction_id.to_string())
+        .fetch_one(&pool)
+        .await
+        .expect("count OIDC consume audit events");
+        assert_eq!(consumed_events, 1);
+
+        sqlx::query("DELETE FROM app.security_event_outbox WHERE target_id = $1")
+            .bind(transaction_id.to_string())
+            .execute(&pool)
+            .await
+            .expect("remove OIDC audit fixture");
+        sqlx::query("DELETE FROM app.oidc_auth_transactions WHERE id = $1")
+            .bind(transaction_id)
+            .execute(&pool)
+            .await
+            .expect("remove OIDC transaction fixture");
+        sqlx::query("DELETE FROM app.institution_sso_configs WHERE id = $1")
+            .bind(config_id)
+            .execute(&pool)
+            .await
+            .expect("remove SSO config fixture");
+        sqlx::query("DELETE FROM app.institutions WHERE id = $1")
+            .bind(institution_id)
+            .execute(&pool)
+            .await
+            .expect("remove institution fixture");
+        test_lock.rollback().await.expect("release OIDC API test lock");
+        pool.close().await;
+    }
+}
 }
