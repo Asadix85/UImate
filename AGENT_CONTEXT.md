@@ -573,3 +573,13 @@ Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
 - [x] Updated `.env.example`, README and Phase 4 progress report; added `docs/PHASE_4_WORKER_RUNTIME.md`.
 - [ ] Verify workspace fmt/Clippy/tests and PostgreSQL integration on the latest branch SHA.
 - [ ] Academic connector handlers, sync job execution, connector credential lifecycle and authorized institution adapter remain outstanding.
+
+
+### Phase 4 worker runtime — CI repair and verification (2027-01-02)
+
+- [x] CI caught `clippy::single_match_else` in the durable job dispatcher; converted the outer match to a direct job-type condition.
+- [x] CI caught an extra closing brace and formatting drift introduced during that refactor; rewrote the dispatch block with the correct structure.
+- [x] Latest worker code SHA `89dfa5401060cf53815c8bd04950c8918cf9b09b`: CI `53318753075` passed (Rust fmt, Clippy, all workspace tests, PostgreSQL integration, frontend typecheck/build); Security `53318753172` passed.
+- [x] Corrected `docs/PHASE_4_PROGRESS_REPORT.md` to distinguish the implemented worker host from the still-missing academic connector handler.
+- [ ] Verify CI/Security on the final documentation-inclusive PR #18 head before merge.
+- [ ] Do not call Phase 4 complete: no academic sync handler, credential vault, official LMS adapter, live sync journey, worker deployment or dead-letter operator drill exists yet.
