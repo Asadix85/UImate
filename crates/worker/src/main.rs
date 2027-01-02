@@ -118,7 +118,13 @@ async fn run_once(
 }
 
 fn required_env(name: &str) -> Result<String, Box<dyn std::error::Error>> {
-    env::var(name).map_err(|_| format!("{name} must be set for the worker").into())
+    env::var(name).map_err(|_| {
+        std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("{name} must be set for the worker"),
+        )
+        .into()
+    })
 }
 
 fn requested_outbox_limit(payload: &Value) -> i64 {
