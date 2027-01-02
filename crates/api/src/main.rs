@@ -161,7 +161,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/health/ready", get(ready))
         .route("/openapi.json", get(openapi))
         .with_state(state)
-        .nest("/api/v1/auth", auth::router(auth_state))
+        .nest("/api/v1/auth", auth::router(auth_state.clone()))
         .nest("/api/v1/passkey", passkey_auth::router(passkey_state))
         .nest("/api/v1/oidc", oidc_auth::router(oidc_state))
         .nest("/api/v1/academic", academic::router(academic_state, auth_state.clone()))
