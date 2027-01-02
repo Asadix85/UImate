@@ -72,7 +72,6 @@ pub struct AssignmentResponse {
     pub title: String,
     pub description: Option<String>,
     #[schema(value_type = Option<String>)]
-    #[schema(value_type = Option<String>)]
     pub due_at: Option<DateTime<Utc>>,
     #[schema(value_type = Option<String>)]
     pub published_at: Option<DateTime<Utc>>,
@@ -85,6 +84,7 @@ pub struct AnnouncementResponse {
     pub course_id: Option<String>,
     pub title: String,
     pub body: Option<String>,
+    #[schema(value_type = Option<String>)]
     pub published_at: Option<DateTime<Utc>>,
 }
 
@@ -301,8 +301,8 @@ pub struct CreateManualTaskRequest {
     pub title: String,
     pub description: Option<String>,
     #[schema(value_type = Option<String>)]
-    #[schema(value_type = Option<String>)]
     pub course_id: Option<Uuid>,
+    #[schema(value_type = Option<String>)]
     pub due_at: Option<DateTime<Utc>>,
     pub priority: Option<String>,
 }
@@ -406,6 +406,7 @@ pub async fn complete_manual_task(
 pub struct CreateManualEventRequest {
     pub title: String,
     pub description: Option<String>,
+    #[schema(value_type = Option<String>)]
     pub course_id: Option<Uuid>,
     pub event_type: String,
     #[schema(value_type = String)]
