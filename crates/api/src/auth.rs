@@ -57,6 +57,10 @@ impl AuthState {
             expected_origin,
         })
     }
+
+    pub(crate) fn origin_is_allowed(&self, headers: &HeaderMap) -> bool {
+        origin_is_allowed(headers, self.expected_origin.as_deref())
+    }
 }
 
 /// Opaque configuration error.
@@ -78,6 +82,10 @@ pub struct AuthenticatedSession {
 }
 
 impl AuthenticatedSession {
+    pub(crate) fn user_id(&self) -> uimate_domain::UserId {
+        self.principal.user_id()
+    }
+
     fn principal(&self) -> SessionPrincipal {
         self.principal
     }
@@ -136,7 +144,7 @@ pub fn router(state: AuthState) -> Router {
         .with_state(state)
 }
 
-async fn require_session(
+pub(crate) async fn require_session(
     State(state): State<AuthState>,
     mut request: Request,
     next: Next,

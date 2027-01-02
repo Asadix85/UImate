@@ -68,6 +68,66 @@ impl<'r> FromRow<'r, PgRow> for CourseRecord {
     }
 }
 
+/// Assignment projection returned to one authenticated user.
+#[derive(Debug, Clone)]
+pub struct AssignmentRecord {
+    /// Internal assignment identifier.
+    pub id: Uuid,
+    /// Optional associated course.
+    pub course_id: Option<Uuid>,
+    /// Assignment title.
+    pub title: String,
+    /// Optional assignment description.
+    pub description: Option<String>,
+    /// Optional deadline.
+    pub due_at: Option<DateTime<Utc>>,
+    /// Optional publication instant.
+    pub published_at: Option<DateTime<Utc>>,
+    /// Current assignment status.
+    pub status: String,
+}
+
+/// Announcement projection returned to one authenticated user.
+#[derive(Debug, Clone)]
+pub struct AnnouncementRecord {
+    /// Internal announcement identifier.
+    pub id: Uuid,
+    /// Optional associated course.
+    pub course_id: Option<Uuid>,
+    /// Announcement title.
+    pub title: String,
+    /// Optional announcement body.
+    pub body: Option<String>,
+    /// Optional publication instant.
+    pub published_at: Option<DateTime<Utc>>,
+}
+
+impl<'r> FromRow<'r, PgRow> for AssignmentRecord {
+    fn from_row(row: &'r PgRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            id: row.try_get("id")?,
+            course_id: row.try_get("course_id")?,
+            title: row.try_get("title")?,
+            description: row.try_get("description")?,
+            due_at: row.try_get("due_at")?,
+            published_at: row.try_get("published_at")?,
+            status: row.try_get("status")?,
+        })
+    }
+}
+
+impl<'r> FromRow<'r, PgRow> for AnnouncementRecord {
+    fn from_row(row: &'r PgRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            id: row.try_get("id")?,
+            course_id: row.try_get("course_id")?,
+            title: row.try_get("title")?,
+            body: row.try_get("body")?,
+            published_at: row.try_get("published_at")?,
+        })
+    }
+}
+
 /// PostgreSQL repository for courses, tasks, calendar and dashboard feed.
 #[derive(Clone)]
 pub struct PgAcademicRepository {
@@ -93,6 +153,68 @@ impl PgAcademicRepository {
              FROM app.academic_courses WHERE user_id = $1 ORDER BY title, id",
         )
         .bind(user_id.as_uuid())
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(rows)
+    }
+
+    /// Lists assignments within a bounded time window for one user.
+    ///
+    /// # Errors
+    /// Returns a database error when the query fails.
+    pub async fn list_assignments(
+        &self,
+        user_id: UserId,
+        from: DateTime<Utc>,
+        until: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<AssignmentRecord>, sqlx::Error> {
+        let mut tx = self.pool.begin().await?;
+        set_user_context(&mut tx, user_id).await?;
+        let rows = sqlx::query_as::<_, AssignmentRecord>(
+            "SELECT id, course_id, title, description, due_at, published_at, status
+             FROM app.academic_assignments
+             WHERE user_id = $1
+               AND COALESCE(due_at, published_at, created_at) >= $2
+               AND COALESCE(due_at, published_at, created_at) < $3
+             ORDER BY COALESCE(due_at, published_at, created_at), id
+             LIMIT $4",
+        )
+        .bind(user_id.as_uuid())
+        .bind(from)
+        .bind(until)
+        .bind(limit.clamp(1, 200))
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(rows)
+    }
+
+    /// Lists announcements published within a bounded time window for one user.
+    ///
+    /// # Errors
+    /// Returns a database error when the query fails.
+    pub async fn list_announcements(
+        &self,
+        user_id: UserId,
+        from: DateTime<Utc>,
+        until: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<AnnouncementRecord>, sqlx::Error> {
+        let mut tx = self.pool.begin().await?;
+        set_user_context(&mut tx, user_id).await?;
+        let rows = sqlx::query_as::<_, AnnouncementRecord>(
+            "SELECT id, course_id, title, body, published_at
+             FROM app.academic_announcements
+             WHERE user_id = $1 AND published_at >= $2 AND published_at < $3
+             ORDER BY published_at DESC, id
+             LIMIT $4",
+        )
+        .bind(user_id.as_uuid())
+        .bind(from)
+        .bind(until)
+        .bind(limit.clamp(1, 200))
         .fetch_all(&mut *tx)
         .await?;
         tx.commit().await?;
