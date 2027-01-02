@@ -754,7 +754,6 @@ mod tests {
         assert!(!first.contains("example.edu"));
     }
 
-    
     #[allow(clippy::too_many_lines)]
     #[tokio::test]
     async fn callback_consumes_state_before_handling_provider_error_and_rejects_replay() {
@@ -762,8 +761,7 @@ mod tests {
         use sha2::{Digest, Sha256};
         use sqlx::postgres::PgPoolOptions;
         use uimate_infrastructure::{
-            oidc::OidcAuthorizationStart,
-            oidc_transactions::PgOidcTransactionRepository,
+            oidc::OidcAuthorizationStart, oidc_transactions::PgOidcTransactionRepository,
         };
         use uuid::Uuid;
 
@@ -786,7 +784,10 @@ mod tests {
         let migrator = sqlx::migrate::Migrator::new(migrations_dir.as_path())
             .await
             .expect("load repository migrations");
-        migrator.run(&pool).await.expect("apply repository migrations");
+        migrator
+            .run(&pool)
+            .await
+            .expect("apply repository migrations");
 
         let institution_id = Uuid::new_v4();
         let config_id = Uuid::new_v4();
@@ -900,7 +901,10 @@ mod tests {
             .execute(&pool)
             .await
             .expect("remove institution fixture");
-        test_lock.rollback().await.expect("release OIDC API test lock");
+        test_lock
+            .rollback()
+            .await
+            .expect("release OIDC API test lock");
         pool.close().await;
     }
 }
