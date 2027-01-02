@@ -560,3 +560,10 @@ Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
 - [x] Added `docs/PHASE_4_WORKER_RUNTIME.md`, updated `.env.example`, README and Phase 4 report.
 - [ ] Verify workspace fmt/Clippy/tests and PostgreSQL integration on this branch.
 - [ ] Academic connector handlers, sync job execution, connector credential lifecycle and authorized institution adapter remain outstanding.
+
+
+### Phase 3.7 regression fix — idle session expiry (2027-01-02)
+
+- [x] PostgreSQL integration test found that migration `20270101000011_session_authentication_time.sql` had replaced `app.resolve_session` without carrying forward the 14-day `last_seen_at` predicate.
+- [x] Restored the idle-expiry predicate in commit `e0d0f7f4c4fb025ed35250a2e01feb043d314212`; the existing RLS/session integration assertion covers the regression.
+- [ ] Verify CI and Security on the final Phase 3.7/Phase 4 SHA before merging.
