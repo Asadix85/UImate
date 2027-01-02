@@ -528,8 +528,8 @@ mod tests {
         .bind(transaction_id)
         .bind(config_id)
         .bind(user_id)
-        .bind(format!("state-{}", transaction_id))
-        .bind(format!("nonce-{}", transaction_id))
+        .bind(format!("state-{transaction_id}"))
+        .bind(format!("nonce-{transaction_id}"))
         .bind(redirect_uri)
         .execute(&pool)
         .await
