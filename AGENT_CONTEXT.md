@@ -562,3 +562,14 @@ Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
 - [x] Final code SHA `226ce22546df5efaccf1e361223182efc7d1b8d8`: CI `53317887914` passed; Security `53317887946` passed.
 - [ ] Final documentation-inclusive SHA still needs CI/Security verification before merge.
 - [ ] Public OIDC rate limiting, successful mocked-provider HTTP integration, provisioning/recovery policy, official university OIDC values and operational review remain release blockers.
+
+
+### Phase 4 follow-up — executable worker host (2027-01-02)
+
+- [x] Added `crates/worker` to the Rust workspace with executable `uimate-worker`.
+- [x] Worker uses separate `JOB_DATABASE_URL`, `OUTBOX_DATABASE_URL` and `AUDIT_DATABASE_URL` pools with least-privilege roles.
+- [x] Added graceful Ctrl+C shutdown, structured logs, periodic security outbox dispatch, durable system queue claims and bounded outbox dispatch jobs.
+- [x] Fixed the worker shutdown branch to match the successful Ctrl+C signal result.
+- [x] Updated `.env.example`, README and Phase 4 progress report; added `docs/PHASE_4_WORKER_RUNTIME.md`.
+- [ ] Verify workspace fmt/Clippy/tests and PostgreSQL integration on the latest branch SHA.
+- [ ] Academic connector handlers, sync job execution, connector credential lifecycle and authorized institution adapter remain outstanding.
