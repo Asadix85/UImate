@@ -760,7 +760,6 @@ mod tests {
     #[tokio::test]
     async fn callback_consumes_state_before_handling_provider_error_and_rejects_replay() {
         use chrono::{Duration, Utc};
-        use sha2::{Digest, Sha256};
         use sqlx::postgres::PgPoolOptions;
         use uimate_infrastructure::{
             oidc::OidcAuthorizationStart, oidc_transactions::PgOidcTransactionRepository,
@@ -793,8 +792,7 @@ mod tests {
 
         let institution_id = Uuid::new_v4();
         let config_id = Uuid::new_v4();
-        let transaction_id;
-        let slug = format!("oidc-api-test-{}", Uuid::new_v4().simple());
+                let slug = format!("oidc-api-test-{}", Uuid::new_v4().simple());
         let callback_url = "https://api.uimate.example/api/v1/oidc/callback";
         sqlx::query(
             "INSERT INTO app.institutions (id, slug, display_name) VALUES ($1, $2, 'OIDC API test')",
@@ -821,18 +819,18 @@ mod tests {
 
         let state_value = format!("state-{}", Uuid::new_v4().simple());
         let nonce = format!("nonce-{}", Uuid::new_v4().simple());
-        let verifier = format!("pkce-{}", Uuid::new_v4().simple());
-        let start = OidcAuthorizationStart {
-            authorization_url: Url::parse("https://issuer.example.edu/authorize")
+        let verifier = "a".repeat(43);
+        let start = OidcAuthorizationStart::from_server_material(
+            Url::parse("https://issuer.example.edu/authorize")
                 .expect("valid authorization URL"),
-            state_hash: Sha256::digest(state_value.as_bytes()).to_vec(),
-            nonce_hash: Sha256::digest(nonce.as_bytes()).to_vec(),
-            pkce_verifier: verifier,
+            &state_value,
             nonce,
-        };
+            verifier,
+        )
+        .expect("valid server-side OIDC authorization material");
         let transactions = PgOidcTransactionRepository::new(pool.clone(), &[0x42; 32])
             .expect("valid OIDC protocol key");
-        transaction_id = transactions
+        let transaction_id = transactions
             .create(
                 config_id,
                 None,
