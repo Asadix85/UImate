@@ -87,23 +87,23 @@ async fn run_once(
     let leases = jobs.claim(QUEUE_NAME, CLAIM_LIMIT, LEASE_SECONDS).await?;
     for job in leases {
         if job.job_type() == "security.outbox.dispatch" {
-                let limit = requested_outbox_limit(job.payload());
-                match outbox.dispatch_once(limit).await {
-                    Ok(summary) => {
-                        if jobs.complete(&job).await? {
-                            info!(
-                                delivered = summary.delivered,
-                                failed = summary.failed,
-                                "scheduled security outbox dispatch completed"
-                            );
-                        } else {
-                            warn!("scheduled outbox job lease was no longer owned");
-                        }
-                    }
-                    Err(_error) => {
-                        let _ = jobs.retry(&job, "outbox_dispatch_failed", 30).await?;
+            let limit = requested_outbox_limit(job.payload());
+            match outbox.dispatch_once(limit).await {
+                Ok(summary) => {
+                    if jobs.complete(&job).await? {
+                        info!(
+                            delivered = summary.delivered,
+                            failed = summary.failed,
+                            "scheduled security outbox dispatch completed"
+                        );
+                    } else {
+                        warn!("scheduled outbox job lease was no longer owned");
                     }
                 }
+                Err(_error) => {
+                    let _ = jobs.retry(&job, "outbox_dispatch_failed", 30).await?;
+                }
+            }
         } else {
             // Unknown job types are never silently acknowledged. They remain
             // durable and eventually dead-letter after the configured attempts.
