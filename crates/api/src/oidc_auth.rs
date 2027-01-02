@@ -568,6 +568,8 @@ fn frontend_redirect(state: &OidcAuthState, query: Option<&str>) -> Response {
 
 #[cfg(test)]
 mod tests {
+    use url::Url;
+
     use super::{decode_protocol_key, normalize_callback_url, provider_key_for_issuer};
 
     #[tokio::test]
