@@ -216,7 +216,7 @@ pub async fn list_announcements(
 ) -> Response {
     let (from, until, limit) = match query.resolve() {
         Ok(window) => window,
-        Err(response) => return response,
+        Err(_) => return error(StatusCode::BAD_REQUEST, "invalid_time_window"),
     };
     match state
         .repository
