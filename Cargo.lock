@@ -3374,6 +3374,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "uimate-worker"
+version = "0.1.0"
+dependencies = [
+ "dotenvy",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "uimate-infrastructure",
+]
+
+[[package]]
 name = "unicode-bidi"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
