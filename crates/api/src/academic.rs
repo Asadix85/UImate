@@ -437,7 +437,9 @@ pub async fn create_manual_event(
     let draft = match AcademicEventDraft::new(
         request.title,
         request.description,
-        request.course_id.map(uimate_application::academic::CourseId::from_uuid),
+        request
+            .course_id
+            .map(uimate_application::academic::CourseId::from_uuid),
         event_type,
         request.starts_at,
         request.ends_at,
