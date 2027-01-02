@@ -3,6 +3,7 @@
 use std::{env, net::SocketAddr};
 
 mod auth;
+mod oidc_auth;
 mod passkey_auth;
 pub mod telegram_init_data;
 
@@ -76,7 +77,10 @@ async fn ready(State(state): State<AppState>) -> Response {
         auth::logout,
         auth::logout_all,
         passkey_auth::start_authentication,
-        passkey_auth::finish_authentication
+        passkey_auth::finish_authentication,
+        oidc_auth::start_sign_in,
+        oidc_auth::start_link,
+        oidc_auth::callback
     ),
     components(schemas(
         HealthResponse,
@@ -84,12 +88,14 @@ async fn ready(State(state): State<AppState>) -> Response {
         auth::AuthErrorResponse,
         passkey_auth::AuthenticationStartResponse,
         passkey_auth::FinishAuthenticationRequest,
-        passkey_auth::PasskeyAuthErrorResponse
+        passkey_auth::PasskeyAuthErrorResponse,
+        oidc_auth::OidcLinkStartResponse,
+        oidc_auth::OidcAuthErrorResponse
     )),
     info(
         title = "UImate API",
         version = "0.1.0",
-        description = "Health, authenticated session lifecycle and passkey sign-in endpoints for UImate."
+        description = "Health, session lifecycle, passkey and institutional OIDC sign-in endpoints for UImate."
     )
 )]
 struct ApiDoc;
@@ -129,6 +135,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let auth_state = auth::AuthState::new(database.clone(), app_origin.as_deref())?;
     let passkey_state =
         passkey_auth::PasskeyAuthState::from_env(database.clone(), app_origin.as_deref())?;
+    let oidc_state = oidc_auth::OidcAuthState::from_env(database.clone(), app_origin.as_deref())?;
     let state = AppState { database };
     let app = Router::new()
         .route("/health/live", get(live))
@@ -137,6 +144,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_state(state)
         .nest("/api/v1/auth", auth::router(auth_state))
         .nest("/api/v1/passkey", passkey_auth::router(passkey_state))
+        .nest("/api/v1/oidc", oidc_auth::router(oidc_state))
         .layer(TraceLayer::new_for_http());
 
     let listener = TcpListener::bind(listen_addr).await?;
@@ -170,5 +178,8 @@ mod tests {
         assert!(paths.contains_key("/api/v1/auth/logout-all"));
         assert!(paths.contains_key("/api/v1/passkey/authentication/start"));
         assert!(paths.contains_key("/api/v1/passkey/authentication/finish"));
+        assert!(paths.contains_key("/api/v1/oidc/{institution_slug}/start"));
+        assert!(paths.contains_key("/api/v1/oidc/{institution_slug}/link/start"));
+        assert!(paths.contains_key("/api/v1/oidc/callback"));
     }
 }

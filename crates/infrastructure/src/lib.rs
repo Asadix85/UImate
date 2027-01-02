@@ -15,6 +15,8 @@ pub mod audit;
 pub mod jobs;
 /// Institutional OpenID Connect authorization and identity verification.
 pub mod oidc;
+/// Server-managed institutional OIDC configuration lookup and secret resolution.
+pub mod oidc_config;
 /// Encrypted, single-use institutional OIDC transaction persistence.
 pub mod oidc_transactions;
 /// Durable security-event outbox dispatcher.

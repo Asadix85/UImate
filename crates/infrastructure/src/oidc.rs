@@ -57,6 +57,39 @@ pub struct OidcAuthorizationStart {
     pub(crate) nonce: String,
 }
 
+impl OidcAuthorizationStart {
+    /// Builds server-side authorization material for an already validated callback URL.
+    ///
+    /// The caller must generate cryptographically random state, nonce and PKCE
+    /// verifier values. Raw protocol values are retained only in this server-side
+    /// object and are redacted from Debug output.
+    ///
+    /// # Errors
+    /// Returns an error when the authorization URL or protocol values are invalid.
+    pub fn from_server_material(
+        authorization_url: Url,
+        state: &str,
+        nonce: String,
+        pkce_verifier: String,
+    ) -> Result<Self, OidcProviderError> {
+        if authorization_url.scheme() != "https"
+            || authorization_url.host_str().is_none()
+            || !(16..=256).contains(&state.len())
+            || !(16..=256).contains(&nonce.len())
+            || !(43..=128).contains(&pkce_verifier.len())
+        {
+            return Err(OidcProviderError::InvalidConfiguration);
+        }
+        Ok(Self {
+            authorization_url,
+            state_hash: Sha256::digest(state.as_bytes()).to_vec(),
+            nonce_hash: Sha256::digest(nonce.as_bytes()).to_vec(),
+            pkce_verifier,
+            nonce,
+        })
+    }
+}
+
 impl std::fmt::Debug for OidcAuthorizationStart {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
@@ -74,6 +107,14 @@ impl std::fmt::Debug for OidcAuthorizationStart {
 pub struct VerifiedOidcIdentity {
     issuer: String,
     subject: String,
+}
+
+#[cfg(test)]
+pub(crate) fn verified_identity_for_test(issuer: &str, subject: &str) -> VerifiedOidcIdentity {
+    VerifiedOidcIdentity {
+        issuer: issuer.to_owned(),
+        subject: subject.to_owned(),
+    }
 }
 
 impl VerifiedOidcIdentity {
@@ -180,6 +221,17 @@ type AuthorizationCompleter = dyn Fn(
     + Send
     + Sync;
 
+/// Exact server-managed endpoints expected from OIDC discovery metadata.
+#[derive(Debug, Clone, Copy)]
+pub struct OidcExpectedEndpoints<'a> {
+    /// Exact HTTPS authorization endpoint URL.
+    pub authorization_endpoint: &'a str,
+    /// Exact HTTPS token endpoint URL.
+    pub token_endpoint: &'a str,
+    /// Exact HTTPS JSON Web Key Set endpoint URL.
+    pub jwks_uri: &'a str,
+}
+
 /// Server-configured institutional identity provider with validated endpoints.
 pub struct InstitutionalOidcProvider {
     start: Box<AuthorizationStarter>,
@@ -201,6 +253,7 @@ impl InstitutionalOidcProvider {
         client_id: &str,
         client_secret: &str,
         redirect_uri: &str,
+        expected_endpoints: &OidcExpectedEndpoints<'_>,
         allowed_hosts: &[String],
     ) -> Result<Self, OidcProviderError> {
         let allowed_hosts: HashSet<String> = allowed_hosts
@@ -235,10 +288,14 @@ impl InstitutionalOidcProvider {
             .map_err(|_| OidcProviderError::DiscoveryFailed)?;
 
         if metadata.issuer().url().as_str() != issuer_url.url().as_str()
+            || metadata.authorization_endpoint().url().as_str()
+                != expected_endpoints.authorization_endpoint
+            || !metadata.token_endpoint().is_some_and(|endpoint| {
+                endpoint.url().as_str() == expected_endpoints.token_endpoint
+                    && is_trusted_https_url(endpoint.url(), &allowed_hosts)
+            })
+            || metadata.jwks_uri().url().as_str() != expected_endpoints.jwks_uri
             || !is_trusted_https_url(metadata.authorization_endpoint().url(), &allowed_hosts)
-            || !metadata
-                .token_endpoint()
-                .is_some_and(|endpoint| is_trusted_https_url(endpoint.url(), &allowed_hosts))
             || !is_trusted_https_url(metadata.jwks_uri().url(), &allowed_hosts)
         {
             return Err(OidcProviderError::DiscoveryFailed);

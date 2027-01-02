@@ -77,11 +77,20 @@ GRANT EXECUTE ON FUNCTION app.current_user_id() TO uimate_runtime;
 
 -- The resolver owner can inspect only the two tables needed to authenticate an opaque token.
 GRANT USAGE, CREATE ON SCHEMA app TO uimate_auth_lookup;
-GRANT SELECT ON app.users, app.user_sessions TO uimate_auth_lookup;
+GRANT SELECT ON app.users, app.user_sessions, app.external_identities TO uimate_auth_lookup;
+GRANT EXECUTE ON FUNCTION app.current_user_id() TO uimate_auth_lookup;
+GRANT INSERT ON app.user_sessions, app.security_event_outbox TO uimate_auth_lookup;
+GRANT UPDATE (revoked_at) ON app.user_sessions TO uimate_auth_lookup;
 ALTER FUNCTION app.resolve_session(text) OWNER TO uimate_auth_lookup;
+ALTER FUNCTION app.issue_oidc_session(text, text, text, timestamptz) OWNER TO uimate_auth_lookup;
+ALTER FUNCTION app.rotate_session(text, text, timestamptz, text) OWNER TO uimate_auth_lookup;
 REVOKE CREATE ON SCHEMA app FROM uimate_auth_lookup;
 REVOKE ALL ON FUNCTION app.resolve_session(text) FROM PUBLIC, uimate_runtime;
 GRANT EXECUTE ON FUNCTION app.resolve_session(text) TO uimate_runtime;
+REVOKE ALL ON FUNCTION app.issue_oidc_session(text, text, text, timestamptz) FROM PUBLIC, uimate_runtime;
+GRANT EXECUTE ON FUNCTION app.issue_oidc_session(text, text, text, timestamptz) TO uimate_runtime;
+REVOKE ALL ON FUNCTION app.rotate_session(text, text, timestamptz, text) FROM PUBLIC, uimate_runtime;
+GRANT EXECUTE ON FUNCTION app.rotate_session(text, text, timestamptz, text) TO uimate_runtime;
 
 -- Ordinary tenant-scoped runtime: no audit writes, role mutation, DDL or RLS bypass.
 GRANT SELECT ON app.users, app.user_sessions, app.external_identities,
@@ -100,7 +109,8 @@ GRANT SELECT, INSERT ON app.passkey_credentials, app.recovery_codes TO uimate_ru
 GRANT UPDATE (sign_count, transports, backup_eligible, backup_state, credential_data, last_used_at, revoked_at, nickname) ON app.passkey_credentials TO uimate_runtime;
 GRANT UPDATE (used_at, revoked_at) ON app.recovery_codes TO uimate_runtime;
 GRANT SELECT, INSERT ON app.webauthn_challenges, app.oidc_auth_transactions TO uimate_runtime;
-GRANT UPDATE (consumed_at) ON app.webauthn_challenges, app.oidc_auth_transactions TO uimate_runtime;
+GRANT UPDATE (consumed_at) ON app.webauthn_challenges TO uimate_runtime;
+GRANT UPDATE (consumed_at, identity_linked_at) ON app.oidc_auth_transactions TO uimate_runtime;
 GRANT SELECT, INSERT, UPDATE ON app.user_connector_accounts, app.sync_runs, app.sync_checkpoints, app.connector_records TO uimate_runtime;
 GRANT SELECT, INSERT, UPDATE ON app.academic_courses, app.academic_assignments, app.manual_tasks, app.academic_announcements, app.academic_events TO uimate_runtime;
 GRANT SELECT, INSERT ON app.academic_change_events TO uimate_runtime;

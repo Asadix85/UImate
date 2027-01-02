@@ -494,6 +494,24 @@ Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
 
 
 
+
+### Phase 3.7 active implementation — 2027-01-02
+
+- Active branch: `phase-3.7/institutional-oidc-sign-in`.
+- Progress report: `docs/PHASE_3_7_PROGRESS_REPORT.md`.
+- This branch implements institution-configured OIDC sign-in for pre-linked identities and authenticated OIDC account linking; it deliberately does not auto-provision accounts or link by email.
+- OIDC client secrets are resolved only through server-side `env://VARIABLE_NAME` references. Runtime config requires `UIMATE_OIDC_CALLBACK_URL`, `UIMATE_OIDC_PROTOCOL_KEY_HEX`, and valid `APP_ORIGIN`. No University of Isfahan issuer/client credentials have been supplied; do not guess or enable a provider.
+- Discovery metadata is pinned to the exact authorization, token and JWKS endpoint URLs stored in the enabled institution SSO config. Current audience policy accepts exactly the registered client ID.
+- Account linking requires exact Origin, a valid current session, recent authentication (10 minutes), and the same session/user on callback. The transaction is one-time via `identity_linked_at`.
+- Migration `20270101000010_oidc_session_issuance.sql` adds atomic OIDC session issuance, status-transition serialization and one-enabled-SSO-config-per-institution constraint.
+- Migration `20270101000011_session_authentication_time.sql` adds `authenticated_at`, backfilled from `created_at`; session resolver returns it.
+- Migration `20270101000012_atomic_session_rotation.sql` adds restricted atomic rotation that preserves `authenticated_at`. The runtime role cannot set this timestamp directly.
+- `app.issue_oidc_session` and `app.rotate_session` are owned by `uimate_auth_lookup`; runtime access is EXECUTE-only. The auth lookup role has only the specific SELECT/INSERT/UPDATE privileges required by these definer functions.
+- The PostgreSQL session integration test now covers OIDC session issuance, RLS non-enumeration, inactive/unlinked rejection, and rotation preserving the original authentication timestamp.
+- Phase 3.7 remains in progress until final-SHA CI/Security, account-link repository integration tests, mocked-provider HTTP integration tests, public OIDC rate limits and operational configuration/recovery requirements are satisfied.
+- No real institutional config, production deployment, beta or merge has been authorized or performed for this branch.
+
+
 ### Phase 3.6 verification and merge update — 2027-01-02
 
 - PR #15 `Phase 3.6: Discoverable passkey sign-in and atomic session issuance` was merged into `main` as merge commit `5d60b3a3233f33bd2120bc0c3dceadf827224945`.
@@ -503,3 +521,44 @@ Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
 - Added PostgreSQL integration coverage for an unbound discoverable challenge, server-only ceremony state, and rejection of a malformed assertion without session issuance. This is not yet full end-to-end credential verification coverage.
 - Continue with institutional OIDC configuration/secret resolution and sign-in callback; do not invent University of Isfahan issuer/client values. Keep production login disabled until real config, policy and operational gates are supplied and verified.
 
+
+
+### Phase 3.7 — callback replay integration follow-up (2027-01-02)
+
+- [x] Re-read the current GitHub branch, PR #16, recent commit history, CI jobs and the exact failing Rust formatting log before continuing.
+- [x] Corrected the three rustfmt differences in `crates/infrastructure/src/account_links.rs`; commit: `6e6b25f60926d78f8eacab52ccbd36bc7ab41761`.
+- [x] Added PostgreSQL-backed API callback coverage proving an OIDC provider error consumes the state once, writes one consume audit event and rejects replay; commit: `375992af00af1526d68f8b5299015ebd5fb39ca7`.
+- [x] Updated `docs/PHASE_3_7_PROGRESS_REPORT.md` with the new test and remaining callback/rate-limit work.
+- [ ] Verify CI and Security on the latest documentation-inclusive SHA before any merge.
+- [ ] Full successful mock-provider callback coverage, rate limiting, provisioning/recovery policy, operational SSO runbook and official University of Isfahan OIDC values remain open.
+
+
+### Phase 3.7 — CI formatting repair and OIDC operations runbook (2027-01-02)
+
+- [x] Re-read the exact GitHub Actions formatting failure for commit `59a287d7ab06a96e74d94fcd6cba3b7b180e82fd`; corrected all four rustfmt differences in `crates/api/src/oidc_auth.rs`.
+- [x] Formatting correction commit: `dc4e1860f2781db5120090cd5e08c3b743324c06`. Security passed on this exact SHA; CI was running when the follow-up documentation commits were added.
+- [x] Added `docs/runbooks/institutional-oidc.md` with preconditions, exact runtime configuration requirements, official-provider validation, secret-manager handling, client-secret/protocol-key rotation and incident response.
+- [x] Updated `docs/PHASE_3_7_PROGRESS_REPORT.md`.
+- [ ] Verify CI and Security on the latest documentation-inclusive SHA before merge.
+- [ ] Public OIDC rate limiting, successful/rejected mocked-provider HTTP integration tests, and explicit account recovery/provisioning policy remain incomplete.
+- [ ] Official University of Isfahan OIDC metadata/credentials and an authorized sandbox remain external prerequisites. Do not invent these values or enable an unverified provider.
+
+
+### Phase 3.7 — follow-up Clippy correction (2027-01-02)
+
+- [x] Latest CI after the rustfmt repair reached Clippy; the only reported issues were two `uninlined_format_args` warnings in the new PostgreSQL account-link test.
+- [x] Corrected both format strings in `crates/infrastructure/src/account_links.rs`; commit `305e1f85674f7f8ec64d1a8eb91d689f0ec9e252`.
+- [x] Updated the Phase 3.7 progress report.
+- [ ] Re-run and verify all CI jobs, including PostgreSQL integration tests, and Security on the latest documentation-inclusive SHA before merging PR #16.
+
+
+### Phase 3.7 — PostgreSQL regression closure (2027-01-02)
+
+- [x] Restored 14-day idle expiry in the final session resolver after the authentication-time migration.
+- [x] Corrected the synthetic rotation token fixtures to match the strict alphanumeric bearer-token contract.
+- [x] Changed rotated-session creation time to `GREATEST(clock_timestamp(), v_authenticated_at)` so the authentication-before-creation constraint remains true even in long-running transactions.
+- [x] Updated the session-resolution integration test to read security outbox assertions under the test-owner role, then return to the ordinary runtime role. The runtime role deliberately has no outbox SELECT permission.
+- [x] Corrected all OIDC test fixture tokens to the production alphanumeric format.
+- [x] Final code SHA `226ce22546df5efaccf1e361223182efc7d1b8d8`: CI `53317887914` passed; Security `53317887946` passed.
+- [ ] Final documentation-inclusive SHA still needs CI/Security verification before merge.
+- [ ] Public OIDC rate limiting, successful mocked-provider HTTP integration, provisioning/recovery policy, official university OIDC values and operational review remain release blockers.

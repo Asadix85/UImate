@@ -27,6 +27,8 @@ impl std::error::Error for OidcTransactionError {}
 
 /// Secrets recovered only after a valid state has been atomically consumed.
 pub struct OidcTransactionGrant {
+    /// One-time transaction identifier used to bind account-link completion.
+    pub id: Uuid,
     /// Institution SSO configuration that initiated the flow.
     pub sso_config_id: Uuid,
     /// Present for account-linking; absent for an institution sign-in flow.
@@ -53,6 +55,7 @@ impl std::fmt::Debug for OidcTransactionGrant {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("OidcTransactionGrant")
+            .field("id", &self.id)
             .field("sso_config_id", &self.sso_config_id)
             .field("user_id", &self.user_id)
             .field("pkce_verifier", &"[REDACTED]")
@@ -203,6 +206,7 @@ impl PgOidcTransactionRepository {
             .await?;
             transaction.commit().await.map_err(storage_error)?;
             Ok(Some(OidcTransactionGrant {
+                id,
                 sso_config_id,
                 user_id,
                 pkce_verifier: secrets.pkce_verifier,
