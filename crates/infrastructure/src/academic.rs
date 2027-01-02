@@ -69,7 +69,7 @@ impl<'r> FromRow<'r, PgRow> for CourseRecord {
 }
 
 /// Assignment projection returned to one authenticated user.
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone)]
 pub struct AssignmentRecord {
     /// Internal assignment identifier.
     pub id: Uuid,
@@ -88,7 +88,7 @@ pub struct AssignmentRecord {
 }
 
 /// Announcement projection returned to one authenticated user.
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone)]
 pub struct AnnouncementRecord {
     /// Internal announcement identifier.
     pub id: Uuid,
@@ -100,6 +100,32 @@ pub struct AnnouncementRecord {
     pub body: Option<String>,
     /// Optional publication instant.
     pub published_at: Option<DateTime<Utc>>,
+}
+
+impl<'r> FromRow<'r, PgRow> for AssignmentRecord {
+    fn from_row(row: &'r PgRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            id: row.try_get("id")?,
+            course_id: row.try_get("course_id")?,
+            title: row.try_get("title")?,
+            description: row.try_get("description")?,
+            due_at: row.try_get("due_at")?,
+            published_at: row.try_get("published_at")?,
+            status: row.try_get("status")?,
+        })
+    }
+}
+
+impl<'r> FromRow<'r, PgRow> for AnnouncementRecord {
+    fn from_row(row: &'r PgRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            id: row.try_get("id")?,
+            course_id: row.try_get("course_id")?,
+            title: row.try_get("title")?,
+            body: row.try_get("body")?,
+            published_at: row.try_get("published_at")?,
+        })
+    }
 }
 
 /// PostgreSQL repository for courses, tasks, calendar and dashboard feed.
