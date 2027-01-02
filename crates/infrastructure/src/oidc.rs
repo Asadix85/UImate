@@ -57,6 +57,39 @@ pub struct OidcAuthorizationStart {
     pub(crate) nonce: String,
 }
 
+impl OidcAuthorizationStart {
+    /// Builds server-side authorization material for an already validated callback URL.
+    ///
+    /// The caller must generate cryptographically random state, nonce and PKCE
+    /// verifier values. Raw protocol values are retained only in this server-side
+    /// object and are redacted from Debug output.
+    ///
+    /// # Errors
+    /// Returns an error when the authorization URL or protocol values are invalid.
+    pub fn from_server_material(
+        authorization_url: Url,
+        state: &str,
+        nonce: String,
+        pkce_verifier: String,
+    ) -> Result<Self, OidcProviderError> {
+        if authorization_url.scheme() != "https"
+            || authorization_url.host_str().is_none()
+            || !(16..=256).contains(&state.len())
+            || !(16..=256).contains(&nonce.len())
+            || !(43..=128).contains(&pkce_verifier.len())
+        {
+            return Err(OidcProviderError::InvalidConfiguration);
+        }
+        Ok(Self {
+            authorization_url,
+            state_hash: Sha256::digest(state.as_bytes()).to_vec(),
+            nonce_hash: Sha256::digest(nonce.as_bytes()).to_vec(),
+            pkce_verifier,
+            nonce,
+        })
+    }
+}
+
 impl std::fmt::Debug for OidcAuthorizationStart {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
