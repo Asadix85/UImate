@@ -328,7 +328,7 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         sqlx::query("SELECT session_id FROM app.issue_oidc_session($1, $2, $3, $4)")
             .bind(oidc_provider)
             .bind("unknown-subject")
-            .bind("test-oidc-session-token-unknown-1234567890")
+            .bind("testoidcsessiontokenunknown1234567890")
             .bind(oidc_expiry)
             .fetch_optional(&mut *transaction)
             .await
