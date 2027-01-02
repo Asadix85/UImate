@@ -531,3 +531,14 @@ Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
 - [x] Updated `docs/PHASE_3_7_PROGRESS_REPORT.md` with the new test and remaining callback/rate-limit work.
 - [ ] Verify CI and Security on the latest documentation-inclusive SHA before any merge.
 - [ ] Full successful mock-provider callback coverage, rate limiting, provisioning/recovery policy, operational SSO runbook and official University of Isfahan OIDC values remain open.
+
+
+### Phase 3.7 — CI formatting repair and OIDC operations runbook (2027-01-02)
+
+- [x] Re-read the exact GitHub Actions formatting failure for commit `59a287d7ab06a96e74d94fcd6cba3b7b180e82fd`; corrected all four rustfmt differences in `crates/api/src/oidc_auth.rs`.
+- [x] Formatting correction commit: `dc4e1860f2781db5120090cd5e08c3b743324c06`. Security passed on this exact SHA; CI was running when the follow-up documentation commits were added.
+- [x] Added `docs/runbooks/institutional-oidc.md` with preconditions, exact runtime configuration requirements, official-provider validation, secret-manager handling, client-secret/protocol-key rotation and incident response.
+- [x] Updated `docs/PHASE_3_7_PROGRESS_REPORT.md`.
+- [ ] Verify CI and Security on the latest documentation-inclusive SHA before merge.
+- [ ] Public OIDC rate limiting, successful/rejected mocked-provider HTTP integration tests, and explicit account recovery/provisioning policy remain incomplete.
+- [ ] Official University of Isfahan OIDC metadata/credentials and an authorized sandbox remain external prerequisites. Do not invent these values or enable an unverified provider.
