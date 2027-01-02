@@ -5,7 +5,7 @@
 use axum::{
     Extension, Json, Router,
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     middleware,
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -24,13 +24,19 @@ use crate::auth::{self, AuthState, AuthenticatedSession};
 #[derive(Clone)]
 pub struct AcademicState {
     repository: PgAcademicRepository,
+    auth_state: AuthState,
 }
 
 impl AcademicState {
     #[must_use]
-    pub fn new(repository: PgAcademicRepository) -> Self {
-        Self { repository }
+    pub fn new(repository: PgAcademicRepository, auth_state: AuthState) -> Self {
+        Self { repository, auth_state }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WindowError {
+    InvalidRange,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -95,12 +101,12 @@ pub struct AcademicWindowQuery {
 }
 
 impl AcademicWindowQuery {
-    fn resolve(self) -> Result<(DateTime<Utc>, DateTime<Utc>, i64), Response> {
+    fn resolve(self) -> Result<(DateTime<Utc>, DateTime<Utc>, i64), WindowError> {
         let now = Utc::now();
         let from = self.from.unwrap_or(now - Duration::days(30));
         let until = self.until.unwrap_or(now + Duration::days(180));
         if until <= from || until - from > Duration::days(366) {
-            return Err(error(StatusCode::BAD_REQUEST, "invalid_time_window"));
+            return Err(WindowError::InvalidRange);
         }
         Ok((from, until, self.limit.unwrap_or(100).clamp(1, 200)))
     }
@@ -161,7 +167,7 @@ pub async fn list_assignments(
 ) -> Response {
     let (from, until, limit) = match query.resolve() {
         Ok(window) => window,
-        Err(response) => return response,
+        Err(_) => return error(StatusCode::BAD_REQUEST, "invalid_time_window"),
     };
     match state
         .repository
@@ -313,8 +319,12 @@ pub struct CreatedIdResponse {
 pub async fn create_manual_task(
     State(state): State<AcademicState>,
     Extension(session): Extension<AuthenticatedSession>,
+    headers: HeaderMap,
     Json(request): Json<CreateManualTaskRequest>,
 ) -> Response {
+    if !state.auth_state.origin_is_allowed(&headers) {
+        return error(StatusCode::FORBIDDEN, "origin_rejected");
+    }
     let priority = match parse_priority(request.priority.as_deref()) {
         Some(priority) => priority,
         None => return error(StatusCode::BAD_REQUEST, "invalid_priority"),
@@ -354,8 +364,12 @@ pub async fn create_manual_task(
 pub async fn complete_manual_task(
     State(state): State<AcademicState>,
     Extension(session): Extension<AuthenticatedSession>,
+    headers: HeaderMap,
     Path(task_id): Path<Uuid>,
 ) -> Response {
+    if !state.auth_state.origin_is_allowed(&headers) {
+        return error(StatusCode::FORBIDDEN, "origin_rejected");
+    }
     match state
         .repository
         .complete_manual_task(session.user_id(), task_id)
@@ -395,8 +409,12 @@ pub struct CreateManualEventRequest {
 pub async fn create_manual_event(
     State(state): State<AcademicState>,
     Extension(session): Extension<AuthenticatedSession>,
+    headers: HeaderMap,
     Json(request): Json<CreateManualEventRequest>,
 ) -> Response {
+    if !state.auth_state.origin_is_allowed(&headers) {
+        return error(StatusCode::FORBIDDEN, "origin_rejected");
+    }
     let event_type = match parse_event_type(&request.event_type) {
         Some(event_type) => event_type,
         None => return error(StatusCode::BAD_REQUEST, "invalid_event_type"),
@@ -443,7 +461,7 @@ fn parse_event_type(value: &str) -> Option<AcademicEventType> {
     }
 }
 
-pub fn router(state: AcademicState, auth_state: AuthState) -> Router {
+pub fn router(state: AcademicState) -> Router {
     Router::new()
         .route("/courses", get(list_courses))
         .route("/assignments", get(list_assignments))
@@ -453,7 +471,7 @@ pub fn router(state: AcademicState, auth_state: AuthState) -> Router {
         .route("/tasks/{task_id}/complete", post(complete_manual_task))
         .route("/events", post(create_manual_event))
         .route_layer(middleware::from_fn_with_state(
-            auth_state,
+            state.auth_state.clone(),
             auth::require_session,
         ))
         .with_state(state)
