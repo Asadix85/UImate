@@ -154,6 +154,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let oidc_state = oidc_auth::OidcAuthState::from_env(database.clone(), app_origin.as_deref())?;
     let academic_state = academic::AcademicState::new(
         uimate_infrastructure::academic::PgAcademicRepository::new(database.clone()),
+        auth_state.clone(),
     );
     let state = AppState { database };
     let app = Router::new()
@@ -164,7 +165,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nest("/api/v1/auth", auth::router(auth_state.clone()))
         .nest("/api/v1/passkey", passkey_auth::router(passkey_state))
         .nest("/api/v1/oidc", oidc_auth::router(oidc_state))
-        .nest("/api/v1/academic", academic::router(academic_state, auth_state.clone()))
+        .nest("/api/v1/academic", academic::router(academic_state))
         .layer(TraceLayer::new_for_http());
 
     let listener = TcpListener::bind(listen_addr).await?;
