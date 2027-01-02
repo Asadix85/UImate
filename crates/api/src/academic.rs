@@ -30,7 +30,10 @@ pub struct AcademicState {
 impl AcademicState {
     #[must_use]
     pub fn new(repository: PgAcademicRepository, auth_state: AuthState) -> Self {
-        Self { repository, auth_state }
+        Self {
+            repository,
+            auth_state,
+        }
     }
 }
 
@@ -332,16 +335,28 @@ pub async fn create_manual_task(
     let draft = match ManualTaskDraft::new(
         request.title,
         request.description,
-        request.course_id.map(uimate_application::academic::CourseId::from_uuid),
+        request
+            .course_id
+            .map(uimate_application::academic::CourseId::from_uuid),
         request.due_at,
         priority,
     ) {
         Ok(draft) => draft,
         Err(_) => return error(StatusCode::BAD_REQUEST, "invalid_task"),
     };
-    match state.repository.create_manual_task(session.user_id(), &draft).await {
-        Ok(id) => (StatusCode::CREATED, Json(CreatedIdResponse { id: id.to_string() })).into_response(),
-        Err(sqlx::Error::Database(database_error)) if database_error.code().as_deref() == Some("23503") => {
+    match state
+        .repository
+        .create_manual_task(session.user_id(), &draft)
+        .await
+    {
+        Ok(id) => (
+            StatusCode::CREATED,
+            Json(CreatedIdResponse { id: id.to_string() }),
+        )
+            .into_response(),
+        Err(sqlx::Error::Database(database_error))
+            if database_error.code().as_deref() == Some("23503") =>
+        {
             error(StatusCode::NOT_FOUND, "course_not_found")
         }
         Err(_) => unavailable(),
@@ -432,7 +447,11 @@ pub async fn create_manual_event(
         Ok(draft) => draft,
         Err(_) => return error(StatusCode::BAD_REQUEST, "invalid_event"),
     };
-    match state.repository.create_manual_event(session.user_id(), &draft).await {
+    match state
+        .repository
+        .create_manual_event(session.user_id(), &draft)
+        .await
+    {
         Ok(id) => (StatusCode::CREATED, Json(CreatedIdResponse { id: id.to_string() })).into_response(),
         Err(sqlx::Error::Database(database_error)) if database_error.code().as_deref() == Some("23503") => {
             error(StatusCode::NOT_FOUND, "course_not_found")
