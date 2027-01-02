@@ -58,8 +58,9 @@ BEGIN
     END IF;
 
     INSERT INTO app.user_sessions
-        (user_id, token_hash, expires_at, rotated_from_session_id, device_label, authenticated_at)
+        (created_at, user_id, token_hash, expires_at, rotated_from_session_id, device_label, authenticated_at)
     VALUES (
+        statement_timestamp(),
         v_user_id,
         sha256(convert_to(p_next_token, 'UTF8')),
         p_expires_at,
