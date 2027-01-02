@@ -2,6 +2,7 @@
 
 use std::{env, net::SocketAddr};
 
+mod academic;
 mod auth;
 mod oidc_auth;
 mod passkey_auth;
@@ -80,7 +81,14 @@ async fn ready(State(state): State<AppState>) -> Response {
         passkey_auth::finish_authentication,
         oidc_auth::start_sign_in,
         oidc_auth::start_link,
-        oidc_auth::callback
+        oidc_auth::callback,
+        academic::list_courses,
+        academic::list_assignments,
+        academic::list_announcements,
+        academic::dashboard_feed,
+        academic::create_manual_task,
+        academic::complete_manual_task,
+        academic::create_manual_event
     ),
     components(schemas(
         HealthResponse,
@@ -90,12 +98,20 @@ async fn ready(State(state): State<AppState>) -> Response {
         passkey_auth::FinishAuthenticationRequest,
         passkey_auth::PasskeyAuthErrorResponse,
         oidc_auth::OidcLinkStartResponse,
-        oidc_auth::OidcAuthErrorResponse
+        oidc_auth::OidcAuthErrorResponse,
+        academic::AcademicErrorResponse,
+        academic::CourseResponse,
+        academic::AssignmentResponse,
+        academic::AnnouncementResponse,
+        academic::FeedItemResponse,
+        academic::CreateManualTaskRequest,
+        academic::CreateManualEventRequest,
+        academic::CreatedIdResponse
     )),
     info(
         title = "UImate API",
         version = "0.1.0",
-        description = "Health, session lifecycle, passkey and institutional OIDC sign-in endpoints for UImate."
+        description = "Health, authentication, academic courses, assignments, announcements, feed and personal task/calendar endpoints for UImate."
     )
 )]
 struct ApiDoc;
@@ -136,6 +152,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let passkey_state =
         passkey_auth::PasskeyAuthState::from_env(database.clone(), app_origin.as_deref())?;
     let oidc_state = oidc_auth::OidcAuthState::from_env(database.clone(), app_origin.as_deref())?;
+    let academic_state = academic::AcademicState::new(
+        uimate_infrastructure::academic::PgAcademicRepository::new(database.clone()),
+    );
     let state = AppState { database };
     let app = Router::new()
         .route("/health/live", get(live))
@@ -145,6 +164,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nest("/api/v1/auth", auth::router(auth_state))
         .nest("/api/v1/passkey", passkey_auth::router(passkey_state))
         .nest("/api/v1/oidc", oidc_auth::router(oidc_state))
+        .nest("/api/v1/academic", academic::router(academic_state, auth_state.clone()))
         .layer(TraceLayer::new_for_http());
 
     let listener = TcpListener::bind(listen_addr).await?;
@@ -181,5 +201,12 @@ mod tests {
         assert!(paths.contains_key("/api/v1/oidc/{institution_slug}/start"));
         assert!(paths.contains_key("/api/v1/oidc/{institution_slug}/link/start"));
         assert!(paths.contains_key("/api/v1/oidc/callback"));
+        assert!(paths.contains_key("/api/v1/academic/courses"));
+        assert!(paths.contains_key("/api/v1/academic/assignments"));
+        assert!(paths.contains_key("/api/v1/academic/announcements"));
+        assert!(paths.contains_key("/api/v1/academic/feed"));
+        assert!(paths.contains_key("/api/v1/academic/tasks"));
+        assert!(paths.contains_key("/api/v1/academic/tasks/{task_id}/complete"));
+        assert!(paths.contains_key("/api/v1/academic/events"));
     }
 }
