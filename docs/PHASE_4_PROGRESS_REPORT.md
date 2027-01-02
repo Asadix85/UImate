@@ -32,7 +32,8 @@ The public LMS page could not be inspected through the available web retrieval p
 
 - Concrete University of Isfahan LMS adapter.
 - Official/authorized API or vendor integration discovery and fixtures.
-- Worker handler registry and actual connector job processor.
+- [x] Added the executable `uimate-worker` host with separate least-privilege job/outbox/audit pools, graceful shutdown, structured logs, durable queue polling and a registered security-outbox dispatch handler.
+- [ ] Academic connector job handler registry and actual connector job processor.
 - Connector credential/session storage backed by a managed secret store.
 - Live sync execution and end-to-end browser journeys.
 - Academic domain projections beyond the generic connector-record envelope.
@@ -42,6 +43,13 @@ The public LMS page could not be inspected through the available web retrieval p
 
 No real university credentials, student identifiers, production LMS payloads or production database were used. Phase 4 is not complete; this branch contains the durable synchronization foundation and testable contracts only.
 
+
+## Worker runtime follow-up
+
+- Runtime guide: `docs/PHASE_4_WORKER_RUNTIME.md`.
+- Added bounded outbox dispatch job payload parsing and unit tests.
+- Unknown job types are retried with a stable error code and eventually dead-lettered; they are never silently acknowledged.
+- No academic sync handler is registered yet, so the worker is not claimed to execute LMS synchronization.
 
 ## Verification
 
