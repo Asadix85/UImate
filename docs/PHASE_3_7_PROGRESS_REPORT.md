@@ -22,6 +22,7 @@
 - Extended PostgreSQL session integration coverage for OIDC session issuance and rotation timestamp preservation.
 - Added a PostgreSQL repository integration test for OIDC identity linking, user/config transaction binding, audit persistence and replay rejection.
 - Added an API callback integration test proving provider-declared errors consume the OIDC state exactly once, persist the consume audit event, and reject replay without contacting the provider.
+- Added `docs/runbooks/institutional-oidc.md` covering official configuration validation, secret-manager requirements, client-secret/protocol-key rotation and incident response.
 
 ## Required runtime configuration
 
@@ -34,7 +35,7 @@ No real University of Isfahan issuer, client ID, endpoints, redirect registratio
 1. Final-SHA CI, Security and PostgreSQL integration checks must pass.
 2. Extend API integration tests to cover successful and rejected login/account-link callbacks against a controlled mock OIDC provider; the provider-error state-consumption path is now covered.
 3. Add abuse/rate limiting for public OIDC start and callback endpoints, using a deployment-aware client identity strategy.
-4. Add operational SSO configuration validation and secret-rotation runbook.
+4. [x] Add an operational SSO configuration validation and secret-rotation runbook. A real institution-specific operational drill remains outstanding.
 5. Decide and implement the initial account provisioning and recovery workflow. Current policy is fail-closed: no auto-provisioning and no email-based identity linking.
 6. Obtain and validate official institutional OIDC configuration before enabling the provider.
 7. No production deployment or beta is authorized by this branch.
@@ -44,4 +45,6 @@ No real University of Isfahan issuer, client ID, endpoints, redirect registratio
 - Rust formatting correction committed as `6e6b25f60926d78f8eacab52ccbd36bc7ab41761`; its Security run passed, while its CI run was cancelled after the next commit superseded it.
 - Added callback state-consumption/replay integration coverage in `375992af00af1526d68f8b5299015ebd5fb39ca7`.
 - CI `53304739782` and Security `53304739821` were queued at the time of this report update.
+- Corrected the exact formatting differences from CI on `59a287d7ab06a96e74d94fcd6cba3b7b180e82fd`; commit `dc4e1860f2781db5120090cd5e08c3b743324c06` passed Security while CI was still running at the time of this report update.
+- Added the OIDC operations runbook in `ace357b7ab85637a7dea69a22bea95131a2e36a7`; final CI/Security for the latest branch SHA must be rechecked.
 - Do not mark this phase complete based on earlier commits. Verify the exact final branch SHA after all changes.
