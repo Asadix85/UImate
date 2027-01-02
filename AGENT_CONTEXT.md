@@ -552,32 +552,24 @@ Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
 - [ ] Re-run and verify all CI jobs, including PostgreSQL integration tests, and Security on the latest documentation-inclusive SHA before merging PR #16.
 
 
+### Phase 3.7 — PostgreSQL regression closure (2027-01-02)
+
+- [x] Restored 14-day idle expiry in the final session resolver after the authentication-time migration.
+- [x] Corrected the synthetic rotation token fixtures to match the strict alphanumeric bearer-token contract.
+- [x] Changed rotated-session creation time to `GREATEST(clock_timestamp(), v_authenticated_at)` so the authentication-before-creation constraint remains true even in long-running transactions.
+- [x] Updated the session-resolution integration test to read security outbox assertions under the test-owner role, then return to the ordinary runtime role. The runtime role deliberately has no outbox SELECT permission.
+- [x] Corrected all OIDC test fixture tokens to the production alphanumeric format.
+- [x] Final code SHA `226ce22546df5efaccf1e361223182efc7d1b8d8`: CI `53317887914` passed; Security `53317887946` passed.
+- [ ] Final documentation-inclusive SHA still needs CI/Security verification before merge.
+- [ ] Public OIDC rate limiting, successful mocked-provider HTTP integration, provisioning/recovery policy, official university OIDC values and operational review remain release blockers.
+
+
 ### Phase 4 follow-up — executable worker host (2027-01-02)
 
 - [x] Added `crates/worker` to the Rust workspace with executable `uimate-worker`.
 - [x] Worker uses separate `JOB_DATABASE_URL`, `OUTBOX_DATABASE_URL` and `AUDIT_DATABASE_URL` pools with least-privilege roles.
 - [x] Added graceful Ctrl+C shutdown, structured logs, periodic security outbox dispatch, durable system queue claims and bounded outbox dispatch jobs.
 - [x] Added `docs/PHASE_4_WORKER_RUNTIME.md`, updated `.env.example`, README and Phase 4 report.
-- [ ] Verify workspace fmt/Clippy/tests and PostgreSQL integration on this branch.
+- [x] Fixed the worker shutdown branch to match the successful Ctrl+C signal result.
+- [ ] Verify workspace fmt/Clippy/tests and PostgreSQL integration on the latest worker branch SHA.
 - [ ] Academic connector handlers, sync job execution, connector credential lifecycle and authorized institution adapter remain outstanding.
-
-
-### Phase 3.7 regression fix — idle session expiry (2027-01-02)
-
-- [x] PostgreSQL integration test found that migration `20270101000011_session_authentication_time.sql` had replaced `app.resolve_session` without carrying forward the 14-day `last_seen_at` predicate.
-- [x] Restored the idle-expiry predicate in commit `e0d0f7f4c4fb025ed35250a2e01feb043d314212`; the existing RLS/session integration assertion covers the regression.
-- [ ] Verify CI and Security on the final Phase 3.7/Phase 4 SHA before merging.
-
-
-### Phase 3.7 follow-up — session rotation integration fixture (2027-01-02)
-
-- [x] After restoring the 14-day idle predicate, PostgreSQL integration exposed that the synthetic predecessor/successor tokens in `session_resolution.rs` contained hyphens, while the actual cookie/session token contract is ASCII alphanumeric.
-- [x] Replaced those test-only tokens with valid alphanumeric fixtures in commit `60018032b6f85dd596d97715f2c0a6928a6325b4`; the production token validation remains strict.
-- [ ] Verify the final CI/Security runs after this fixture correction and all documentation changes.
-
-
-### Phase 3.7 follow-up — atomic rotation timestamp constraint (2027-01-02)
-
-- [x] PostgreSQL integration exposed that rotated session `created_at DEFAULT now()` can be earlier than the preserved `authenticated_at` when the transaction began before the original authentication timestamp.
-- [x] Updated `app.rotate_session` to explicitly use `statement_timestamp()` for the successor's `created_at`, preserving the authentication-before-creation constraint without weakening it. Commit `47f03322af769cdf986f45e754c374b4ac209924`.
-- [ ] Verify PostgreSQL integration and all CI/Security checks on the latest SHA.
