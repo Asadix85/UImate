@@ -50,4 +50,5 @@ No real University of Isfahan issuer, client ID, endpoints, redirect registratio
 - The first post-format CI reached Clippy and found two `uninlined_format_args` warnings in the new PostgreSQL account-link test; both were corrected in `305e1f85674f7f8ec64d1a8eb91d689f0ec9e252`.
 - Final CI/Security for the newest branch SHA remains required; no test result is inferred from earlier runs.
 - A PostgreSQL regression test exposed that migration `20270101000011_session_authentication_time.sql` had replaced the resolver without retaining the 14-day idle predicate. Restored the predicate in commit `e0d0f7f4c4fb025ed35250a2e01feb043d314212`; the existing idle-expiry integration assertion now guards this behavior.
-- Verify final CI/Security on the latest branch SHA; do not infer success from earlier runs.
+- A follow-up PostgreSQL integration run confirmed the resolver idle predicate but exposed a test fixture using hyphenated bearer tokens that violate the actual alphanumeric session-token contract. Replaced those fixtures with valid alphanumeric values in commit `60018032b6f85dd596d97715f2c0a6928a6325b4`.
+- Final CI/Security on the latest branch SHA remain required; do not infer success from earlier runs.
