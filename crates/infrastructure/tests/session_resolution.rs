@@ -253,6 +253,10 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
             .expect("old session is revoked after rotation")
             .is_none()
     );
+    sqlx::query("RESET ROLE")
+        .execute(&mut *transaction)
+        .await
+        .expect("restore test owner role for privileged audit assertion");
     let rotation_audit_count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM app.security_event_outbox WHERE target_id = $1 AND event_type = 'session.rotated'",
     )
@@ -261,6 +265,10 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
     .await
     .expect("read session rotation audit event");
     assert_eq!(rotation_audit_count, 1);
+    sqlx::query("SET LOCAL ROLE uimate_runtime")
+        .execute(&mut *transaction)
+        .await
+        .expect("resume ordinary runtime role after audit assertion");
     sqlx::query("SELECT set_config('app.user_id', '', true)")
         .execute(&mut *transaction)
         .await
@@ -291,7 +299,7 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         "runtime must not enumerate external identities"
     );
 
-    let oidc_token = "test-oidc-session-token-12345678901234567890";
+    let oidc_token = "testoidcsessiontoken12345678901234567890";
     let oidc_expiry = now + Duration::hours(1);
     let issued =
         sqlx::query("SELECT user_id, session_id FROM app.issue_oidc_session($1, $2, $3, $4)")
@@ -309,7 +317,7 @@ async fn session_resolver_bypasses_rls_only_through_narrow_definer_function() {
         sqlx::query("SELECT session_id FROM app.issue_oidc_session($1, $2, $3, $4)")
             .bind(oidc_provider)
             .bind(suspended_subject)
-            .bind("test-oidc-session-token-suspended-123456")
+            .bind("testoidcsessiontokensuspended123456")
             .bind(oidc_expiry)
             .fetch_optional(&mut *transaction)
             .await
