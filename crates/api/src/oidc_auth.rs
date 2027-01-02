@@ -792,7 +792,7 @@ mod tests {
 
         let institution_id = Uuid::new_v4();
         let config_id = Uuid::new_v4();
-                let slug = format!("oidc-api-test-{}", Uuid::new_v4().simple());
+        let slug = format!("oidc-api-test-{}", Uuid::new_v4().simple());
         let callback_url = "https://api.uimate.example/api/v1/oidc/callback";
         sqlx::query(
             "INSERT INTO app.institutions (id, slug, display_name) VALUES ($1, $2, 'OIDC API test')",
@@ -821,8 +821,7 @@ mod tests {
         let nonce = format!("nonce-{}", Uuid::new_v4().simple());
         let verifier = "a".repeat(43);
         let start = OidcAuthorizationStart::from_server_material(
-            Url::parse("https://issuer.example.edu/authorize")
-                .expect("valid authorization URL"),
+            Url::parse("https://issuer.example.edu/authorize").expect("valid authorization URL"),
             &state_value,
             nonce,
             verifier,
