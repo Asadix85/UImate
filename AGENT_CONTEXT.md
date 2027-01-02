@@ -550,3 +550,15 @@ Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
 - [x] Corrected both format strings in `crates/infrastructure/src/account_links.rs`; commit `305e1f85674f7f8ec64d1a8eb91d689f0ec9e252`.
 - [x] Updated the Phase 3.7 progress report.
 - [ ] Re-run and verify all CI jobs, including PostgreSQL integration tests, and Security on the latest documentation-inclusive SHA before merging PR #16.
+
+
+### Phase 3.7 — PostgreSQL regression closure (2027-01-02)
+
+- [x] Restored 14-day idle expiry in the final session resolver after the authentication-time migration.
+- [x] Corrected the synthetic rotation token fixtures to match the strict alphanumeric bearer-token contract.
+- [x] Changed rotated-session creation time to `GREATEST(clock_timestamp(), v_authenticated_at)` so the authentication-before-creation constraint remains true even in long-running transactions.
+- [x] Updated the session-resolution integration test to read security outbox assertions under the test-owner role, then return to the ordinary runtime role. The runtime role deliberately has no outbox SELECT permission.
+- [x] Corrected all OIDC test fixture tokens to the production alphanumeric format.
+- [x] Final code SHA `226ce22546df5efaccf1e361223182efc7d1b8d8`: CI `53317887914` passed; Security `53317887946` passed.
+- [ ] Final documentation-inclusive SHA still needs CI/Security verification before merge.
+- [ ] Public OIDC rate limiting, successful mocked-provider HTTP integration, provisioning/recovery policy, official university OIDC values and operational review remain release blockers.
