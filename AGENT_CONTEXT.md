@@ -574,3 +574,10 @@ Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
 - [x] After restoring the 14-day idle predicate, PostgreSQL integration exposed that the synthetic predecessor/successor tokens in `session_resolution.rs` contained hyphens, while the actual cookie/session token contract is ASCII alphanumeric.
 - [x] Replaced those test-only tokens with valid alphanumeric fixtures in commit `60018032b6f85dd596d97715f2c0a6928a6325b4`; the production token validation remains strict.
 - [ ] Verify the final CI/Security runs after this fixture correction and all documentation changes.
+
+
+### Phase 3.7 follow-up — atomic rotation timestamp constraint (2027-01-02)
+
+- [x] PostgreSQL integration exposed that rotated session `created_at DEFAULT now()` can be earlier than the preserved `authenticated_at` when the transaction began before the original authentication timestamp.
+- [x] Updated `app.rotate_session` to explicitly use `statement_timestamp()` for the successor's `created_at`, preserving the authentication-before-creation constraint without weakening it. Commit `47f03322af769cdf986f45e754c374b4ac209924`.
+- [ ] Verify PostgreSQL integration and all CI/Security checks on the latest SHA.
