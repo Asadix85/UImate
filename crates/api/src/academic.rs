@@ -71,7 +71,10 @@ pub struct AssignmentResponse {
     pub course_id: Option<String>,
     pub title: String,
     pub description: Option<String>,
+    #[schema(value_type = Option<String>)]
+    #[schema(value_type = Option<String>)]
     pub due_at: Option<DateTime<Utc>>,
+    #[schema(value_type = Option<String>)]
     pub published_at: Option<DateTime<Utc>>,
     pub status: String,
 }
@@ -91,6 +94,7 @@ pub struct FeedItemResponse {
     pub item_type: String,
     pub title: String,
     pub description: Option<String>,
+    #[schema(value_type = Option<String>)]
     pub occurs_at: Option<DateTime<Utc>>,
     pub status: Option<String>,
     pub course_id: Option<String>,
@@ -296,6 +300,8 @@ pub async fn dashboard_feed(
 pub struct CreateManualTaskRequest {
     pub title: String,
     pub description: Option<String>,
+    #[schema(value_type = Option<String>)]
+    #[schema(value_type = Option<String>)]
     pub course_id: Option<Uuid>,
     pub due_at: Option<DateTime<Utc>>,
     pub priority: Option<String>,
@@ -402,7 +408,9 @@ pub struct CreateManualEventRequest {
     pub description: Option<String>,
     pub course_id: Option<Uuid>,
     pub event_type: String,
+    #[schema(value_type = String)]
     pub starts_at: DateTime<Utc>,
+    #[schema(value_type = Option<String>)]
     pub ends_at: Option<DateTime<Utc>>,
     pub all_day: bool,
     pub location: Option<String>,
