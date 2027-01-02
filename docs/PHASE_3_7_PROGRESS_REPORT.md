@@ -21,6 +21,7 @@
 - Added API unit tests for disabled OIDC, origin validation, cookie parsing, callback URL validation, key parsing, provider key stability, secure cookies and the 10-minute reauthentication window.
 - Extended PostgreSQL session integration coverage for OIDC session issuance and rotation timestamp preservation.
 - Added a PostgreSQL repository integration test for OIDC identity linking, user/config transaction binding, audit persistence and replay rejection.
+- Added an API callback integration test proving provider-declared errors consume the OIDC state exactly once, persist the consume audit event, and reject replay without contacting the provider.
 
 ## Required runtime configuration
 
@@ -31,8 +32,8 @@ No real University of Isfahan issuer, client ID, endpoints, redirect registratio
 ## Outstanding before this phase can be considered complete
 
 1. Final-SHA CI, Security and PostgreSQL integration checks must pass.
-2. Add HTTP integration tests for login and account-link callbacks against a controlled/mock OIDC provider.
-3. Add abuse/rate limiting for public OIDC start and callback endpoints.
+2. Extend API integration tests to cover successful and rejected login/account-link callbacks against a controlled mock OIDC provider; the provider-error state-consumption path is now covered.
+3. Add abuse/rate limiting for public OIDC start and callback endpoints, using a deployment-aware client identity strategy.
 4. Add operational SSO configuration validation and secret-rotation runbook.
 5. Decide and implement the initial account provisioning and recovery workflow. Current policy is fail-closed: no auto-provisioning and no email-based identity linking.
 6. Obtain and validate official institutional OIDC configuration before enabling the provider.
@@ -40,6 +41,7 @@ No real University of Isfahan issuer, client ID, endpoints, redirect registratio
 
 ## Verification
 
-- Latest CI run: `53207153786` — queued at report update.
-- Latest Security run: `53207153790` — queued at report update.
+- Rust formatting correction committed as `6e6b25f60926d78f8eacab52ccbd36bc7ab41761`; its Security run passed, while its CI run was cancelled after the next commit superseded it.
+- Added callback state-consumption/replay integration coverage in `375992af00af1526d68f8b5299015ebd5fb39ca7`.
+- CI `53304739782` and Security `53304739821` were queued at the time of this report update.
 - Do not mark this phase complete based on earlier commits. Verify the exact final branch SHA after all changes.
