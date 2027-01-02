@@ -47,4 +47,6 @@ No real University of Isfahan issuer, client ID, endpoints, redirect registratio
 - CI `53304739782` and Security `53304739821` were queued at the time of this report update.
 - Corrected the exact formatting differences from CI on `59a287d7ab06a96e74d94fcd6cba3b7b180e82fd`; commit `dc4e1860f2781db5120090cd5e08c3b743324c06` passed Security while CI was still running at the time of this report update.
 - Added the OIDC operations runbook in `ace357b7ab85637a7dea69a22bea95131a2e36a7`; final CI/Security for the latest branch SHA must be rechecked.
+- The first post-format CI reached Clippy and found two `uninlined_format_args` warnings in the new PostgreSQL account-link test; both were corrected in `305e1f85674f7f8ec64d1a8eb91d689f0ec9e252`.
+- Final CI/Security for the newest branch SHA remains required; no test result is inferred from earlier runs.
 - Do not mark this phase complete based on earlier commits. Verify the exact final branch SHA after all changes.
