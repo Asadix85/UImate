@@ -521,3 +521,13 @@ Implementation branch: `phase-3.6/passkey-sign-in-session-issuance`.
 - Added PostgreSQL integration coverage for an unbound discoverable challenge, server-only ceremony state, and rejection of a malformed assertion without session issuance. This is not yet full end-to-end credential verification coverage.
 - Continue with institutional OIDC configuration/secret resolution and sign-in callback; do not invent University of Isfahan issuer/client values. Keep production login disabled until real config, policy and operational gates are supplied and verified.
 
+
+
+### Phase 3.7 — callback replay integration follow-up (2027-01-02)
+
+- [x] Re-read the current GitHub branch, PR #16, recent commit history, CI jobs and the exact failing Rust formatting log before continuing.
+- [x] Corrected the three rustfmt differences in `crates/infrastructure/src/account_links.rs`; commit: `6e6b25f60926d78f8eacab52ccbd36bc7ab41761`.
+- [x] Added PostgreSQL-backed API callback coverage proving an OIDC provider error consumes the state once, writes one consume audit event and rejects replay; commit: `375992af00af1526d68f8b5299015ebd5fb39ca7`.
+- [x] Updated `docs/PHASE_3_7_PROGRESS_REPORT.md` with the new test and remaining callback/rate-limit work.
+- [ ] Verify CI and Security on the latest documentation-inclusive SHA before any merge.
+- [ ] Full successful mock-provider callback coverage, rate limiting, provisioning/recovery policy, operational SSO runbook and official University of Isfahan OIDC values remain open.
